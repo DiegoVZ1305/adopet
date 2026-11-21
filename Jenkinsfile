@@ -64,6 +64,18 @@ pipeline {
                     java -version
                     git --version
                 '''
+
+                // Comprueba que existan las credenciales de las claves de API.
+                // Son opcionales: sin ellas la app usa sus respaldos (busqueda
+                // local sin IA, mapa sin rutas), pero conviene saberlo.
+                script {
+                    env.HAS_API_KEYS = hasApiKeys() ? 'true' : 'false'
+                    if (env.HAS_API_KEYS != 'true') {
+                        echo 'AVISO: faltan las credenciales ' +
+                             'adopet-gemini-api-key / adopet-ors-api-key. ' +
+                             'La IA y las rutas del mapa quedaran desactivadas.'
+                    }
+                }
             }
         }
 
@@ -77,6 +89,11 @@ pipeline {
         stage('Dependencias') {
             steps {
                 bat 'flutter pub get'
+                // junitreport convierte el JSON de "flutter test" en JUnit XML.
+                // Se activa aqui, una sola vez, porque lo usan las dos etapas
+                // de pruebas. Si la maquina esta sin red el paso falla en
+                // silencio y lo unico que se pierde es el detalle en Jenkins.
+                bat(returnStatus: true, script: 'dart pub global activate junitreport')
             }
         }
 
@@ -85,10 +102,10 @@ pipeline {
         // comandos de Flutter a la vez se pisan en build/ y .dart_tool/.
         stage('Analisis estatico') {
             steps {
-                // El proyecto tiene ~116 avisos "info" y 0 errores/warnings.
-                // --no-fatal-infos deja pasar los info pero sigue fallando
-                // ante errores y warnings reales.
-                bat 'flutter analyze --no-fatal-infos'
+                // El proyecto esta en 0 avisos, asi que ya no hace falta
+                // --no-fatal-infos: cualquier aviso nuevo rompe el build y se
+                // corrige en el momento, en vez de acumularse.
+                bat 'flutter analyze'
             }
         }
 
@@ -108,17 +125,19 @@ pipeline {
             }
         }
 
-        stage('Pruebas') {
+        stage('Pruebas unitarias') {
             steps {
                 script {
+                    // --exclude-tags bdd deja fuera los escenarios de Gherkin,
+                    // que tienen su propia etapa y su propio reporte. Sin eso
+                    // correrian dos veces y los dos reportes se solaparian.
                     def status = bat(
                         returnStatus: true,
-                        script: 'flutter test --coverage --reporter expanded --file-reporter json:build/reports/test-report.json'
+                        script: 'flutter test --exclude-tags bdd --coverage --reporter expanded --file-reporter json:build/reports/test-report.json'
                     )
 
                     // Reporte JUnit para que Jenkins muestre el detalle de las pruebas.
-                    bat(returnStatus: true, script: 'dart pub global activate junitreport')
-                    bat(returnStatus: true, script: 'dart pub global run junitreport:tojunit --input build/reports/test-report.json --output build/reports/junit.xml')
+                    bat(returnStatus: true, script: 'dart pub global run junitreport:tojunit --input build/reports/test-report.json --output build/reports/junit-unitarias.xml')
 
                     if (status != 0) {
                         error("Las pruebas unitarias fallaron (codigo ${status}).")
@@ -127,16 +146,56 @@ pipeline {
             }
         }
 
+        // Escenarios BDD escritos en Gherkin (test/bdd/*.feature).
+        //
+        // bdd_widget_test los traduce a widget tests, asi que corren con
+        // "flutter test" y no hacen falta emulador ni flutter_driver: este
+        // Jenkins no tiene ningun dispositivo conectado.
+        stage('Pruebas BDD (Cucumber)') {
+            steps {
+                script {
+                    // Regenerar antes de correr: si alguien edito una feature y
+                    // no paso build_runner, el CI lo nota aqui en vez de
+                    // ejecutar una version vieja de los escenarios.
+                    bat 'dart run build_runner build'
+
+                    def status = bat(
+                        returnStatus: true,
+                        script: 'flutter test --tags bdd --reporter expanded --file-reporter json:build/reports/bdd-report.json'
+                    )
+
+                    // Cucumber JSON (para el plugin cucumber-reports) y un HTML
+                    // autocontenido (para htmlpublisher, que ya esta instalado).
+                    // Se generan incluso si hay escenarios en rojo: justo
+                    // entonces es cuando hace falta leerlos.
+                    bat 'dart run tool/cucumber_report.dart build/reports/bdd-report.json test/bdd build/reports/cucumber.json'
+                    bat 'dart run tool/cucumber_html.dart build/reports/cucumber.json build/reports/cucumber-html'
+
+                    bat(returnStatus: true, script: 'dart pub global run junitreport:tojunit --input build/reports/bdd-report.json --output build/reports/junit-bdd.xml')
+
+                    if (status != 0) {
+                        error("Fallaron escenarios BDD (codigo ${status}). Revisa el reporte Cucumber del build.")
+                    }
+                }
+            }
+        }
+
         stage('APK Android') {
             steps {
-                bat "flutter build apk --${params.ANDROID_BUILD_MODE}"
+                // Sin los --dart-define el APK sale con la busqueda por IA en
+                // modo local y sin rutas en el mapa.
+                script {
+                    buildWithKeys("flutter build apk --${params.ANDROID_BUILD_MODE}")
+                }
             }
         }
 
         stage('Web') {
             when { expression { return params.BUILD_WEB } }
             steps {
-                bat 'flutter build web --release'
+                script {
+                    buildWithKeys('flutter build web --release')
+                }
                 // Compress-Archive evita depender del plugin pipeline-utility-steps
                 bat 'powershell -NoProfile -Command "Compress-Archive -Path build/web/* -DestinationPath build/adopet-web.zip -Force"'
             }
@@ -145,23 +204,95 @@ pipeline {
 
     post {
         always {
-            junit allowEmptyResults: true, testResults: 'build/reports/junit.xml'
+            junit allowEmptyResults: true,
+                  testResults: 'build/reports/junit-*.xml'
+
+            // Los dos reportes de Cucumber van envueltos en un try: dependen de
+            // plugins, y un step que no existe tumbaria el post entero. Asi, si
+            // falta el plugin, el build sigue y el JSON queda archivado.
+            script {
+                try {
+                    cucumber fileIncludePattern: '**/cucumber.json',
+                             jsonReportDirectory: 'build/reports',
+                             sortingMethod: 'ALPHABETICAL'
+                } catch (ignored) {
+                    echo 'AVISO: no se publico el reporte Cucumber nativo; ' +
+                         'falta el plugin cucumber-reports (lo instala ' +
+                         'ci/jenkins/setup-jenkins.ps1). El HTML y el JSON ' +
+                         'siguen publicados y archivados.'
+                }
+                try {
+                    publishHTML target: [
+                        reportName:             'Reporte BDD (Cucumber)',
+                        reportDir:              'build/reports/cucumber-html',
+                        reportFiles:            'index.html',
+                        keepAll:                true,
+                        alwaysLinkToLastBuild:  true,
+                        allowMissing:           true
+                    ]
+                } catch (ignored) {
+                    echo 'AVISO: no se publico el HTML del BDD ' +
+                         '(falta el plugin htmlpublisher).'
+                }
+            }
 
             archiveArtifacts artifacts: 'build/app/outputs/flutter-apk/*.apk',
                              allowEmptyArchive: true, fingerprint: true
             archiveArtifacts artifacts: 'build/adopet-web.zip',
                              allowEmptyArchive: true
-            archiveArtifacts artifacts: 'build/reports/*, coverage/lcov.info',
+            archiveArtifacts artifacts: 'build/reports/**, coverage/lcov.info',
                              allowEmptyArchive: true
         }
         success {
-            echo "Build #${env.BUILD_NUMBER} correcto: APK (${params.ANDROID_BUILD_MODE}) y reportes archivados."
+            echo "Build #${env.BUILD_NUMBER} correcto: unitarias y escenarios BDD en verde, APK (${params.ANDROID_BUILD_MODE}) y reportes archivados."
         }
         unstable {
-            echo "Build #${env.BUILD_NUMBER} inestable: revisa el reporte de pruebas."
+            echo "Build #${env.BUILD_NUMBER} inestable: revisa el reporte de pruebas y el de Cucumber."
         }
         failure {
             echo "Build #${env.BUILD_NUMBER} fallido: revisa la consola de la etapa en rojo."
         }
+    }
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────
+// Van despues del bloque pipeline: Jenkins permite definir metodos en el
+// mismo Jenkinsfile y los resuelve en tiempo de ejecucion.
+
+/// true si estan registradas las credenciales de las claves de API.
+/// withCredentials lanza CredentialNotFoundException cuando el id no existe,
+/// asi que la unica forma de hacerlas opcionales es capturar el fallo.
+boolean hasApiKeys() {
+    try {
+        withCredentials([
+            string(credentialsId: 'adopet-gemini-api-key', variable: 'K1'),
+            string(credentialsId: 'adopet-ors-api-key',    variable: 'K2'),
+        ]) {
+            return true
+        }
+    } catch (ignored) {
+        return false
+    }
+}
+
+/// Ejecuta un comando de compilacion inyectando las claves con --dart-define.
+///
+/// El comando se arma DENTRO del bloque withCredentials para que Jenkins
+/// enmascare las claves en la consola. Guardarlas antes en una variable de
+/// entorno las habria dejado impresas en el log al expandir el bat.
+void buildWithKeys(String command) {
+    if (env.HAS_API_KEYS != 'true') {
+        bat command
+        return
+    }
+
+    withCredentials([
+        string(credentialsId: 'adopet-gemini-api-key', variable: 'GEMINI_API_KEY'),
+        string(credentialsId: 'adopet-ors-api-key',    variable: 'ORS_API_KEY'),
+    ]) {
+        // %VAR% lo expande cmd, no Groovy: la clave nunca pasa por el log.
+        bat "$command " +
+            '--dart-define=GEMINI_API_KEY=%GEMINI_API_KEY% ' +
+            '--dart-define=ORS_API_KEY=%ORS_API_KEY%'
     }
 }

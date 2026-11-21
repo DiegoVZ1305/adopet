@@ -21,7 +21,7 @@ param(
     [Parameter(Mandatory = $true)] [string] $JenkinsToken,
     [string] $JenkinsUrl = 'http://localhost:8080',
     [string] $JobName    = 'Adopet-CI',
-    [string] $RepoUrl    = 'https://github.com/DiegoVargasZ/Adopet.git',
+    [string] $RepoUrl    = 'https://github.com/DiegoVZ1305/adopet.git',
     [string] $Branch     = 'main',
     [switch] $SkipBuild
 )
@@ -37,6 +37,8 @@ $requiredPlugins = @(
     'git',                  # checkout del repositorio (Pipeline script from SCM)
     'pipeline-graph-view',  # vista grafica de etapas
     'junit',                # reporte de pruebas
+    'cucumber-reports',     # reporte de los escenarios BDD (lee cucumber.json)
+    'htmlpublisher',        # publica el HTML del reporte BDD
     'timestamper',          # marcas de tiempo en consola
     'ws-cleanup'            # limpieza de workspace
 )

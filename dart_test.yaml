@@ -1,0 +1,7 @@
+# Etiquetas que usan las pruebas. Declararlas evita el aviso "unknown tag" y
+# documenta para que sirve cada una.
+tags:
+  bdd:
+    # Escenarios generados desde test/bdd/*.feature. El pipeline los corre en
+    # su propia etapa (--tags bdd) y los excluye de la de unitarias
+    # (--exclude-tags bdd) para que cada reporte sea legible por separado.

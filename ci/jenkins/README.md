@@ -7,10 +7,13 @@ el Jenkins que corre en esta máquina (`http://localhost:8080`).
 
 | Archivo | Para qué sirve |
 | --- | --- |
-| `../../Jenkinsfile` | Pipeline declarativo: dependencias, análisis, formato, pruebas, APK y web. |
+| `../../Jenkinsfile` | Pipeline declarativo: dependencias, análisis, formato, pruebas unitarias, escenarios BDD, APK y web. |
 | `job-config.xml` | Definición del job de Jenkins (plantilla; el script sustituye repo y rama). |
 | `setup-jenkins.ps1` | Instala plugins, crea/actualiza el job y lanza el primer build. |
 | `install-plugins-offline.py` | Instala plugins escribiendo en `JENKINS_HOME`, sin pasar por la UI. Para reparar una instalación de plugins a medias. |
+| `../../build.yaml` | Opciones de `build_runner` para generar las pruebas BDD desde los `.feature`. |
+| `../../tool/cucumber_report.dart` | Convierte el JSON de `flutter test` en Cucumber JSON. |
+| `../../tool/cucumber_html.dart` | Dibuja el reporte HTML del BDD a partir de ese Cucumber JSON. |
 
 ## Reparación de la instalación de plugins (ya aplicada)
 
@@ -74,12 +77,17 @@ Para usar el repositorio local en vez de GitHub:
 | --- | --- | --- |
 | Entorno | crea cachés e imprime versiones | sí |
 | Limpieza | `flutter clean` (solo con `CLEAN_BUILD`) | sí |
-| Dependencias | `flutter pub get` | sí |
-| Análisis estático | `flutter analyze --no-fatal-infos` | sí, ante errores y *warnings* |
+| Dependencias | `flutter pub get` + `dart pub global activate junitreport` | sí (lo segundo, no) |
+| Análisis estático | `flutter analyze` | sí, ante cualquier aviso |
 | Formato | `dart format --set-exit-if-changed` | no, solo avisa |
-| Pruebas | `flutter test --coverage` + reporte JUnit | sí |
+| Pruebas unitarias | `flutter test --exclude-tags bdd --coverage` + reporte JUnit | sí |
+| Pruebas BDD (Cucumber) | `build_runner` + `flutter test --tags bdd` + Cucumber JSON y HTML | sí |
 | APK Android | `flutter build apk --debug\|--release` | sí |
 | Web | `flutter build web --release` + zip | sí |
+
+Son **nueve etapas**. Las dos de pruebas están separadas a propósito: cada una
+produce su propio reporte y `--exclude-tags bdd` / `--tags bdd` evita que los
+34 escenarios de Gherkin se ejecuten dos veces.
 
 Las etapas corren **en serie** a propósito. En un pipeline declarativo, las
 ramas de un bloque `parallel` que no declaran su propio `agent` comparten el
@@ -99,19 +107,145 @@ Los parámetros los declara el `Jenkinsfile`, así que aparecen en la interfaz
 
 - `build/app/outputs/flutter-apk/*.apk`
 - `build/adopet-web.zip`
-- `build/reports/*` (JSON y JUnit XML de las pruebas)
+- `build/reports/**`, que incluye:
+  - `junit-unitarias.xml` y `junit-bdd.xml` — los dos los lee el step `junit`
+    (`testResults: 'build/reports/junit-*.xml'`), así que el historial de
+    pruebas de Jenkins cuenta las unitarias y los escenarios juntos.
+  - `cucumber.json` — Cucumber JSON, lo que consume el plugin `cucumber-reports`.
+  - `cucumber-html/` — el mismo reporte en HTML, publicado con `publishHTML`.
+  - `test-report.json` y `bdd-report.json` — la salida cruda de `flutter test`.
 - `coverage/lcov.info`
+
+## Pruebas BDD con Cucumber
+
+Los requisitos de la aplicación están escritos en Gherkin, en español, en
+`test/bdd/*.feature`. Son **7 features y 34 escenarios** (153 pasos).
+
+```gherkin
+# language: es
+@bdd
+Característica: Registro de donaciones
+
+  Antecedentes:
+    Dado que registro una donación de {150.0} bolivianos
+
+  Escenario: El refugio confirma haber recibido el dinero
+    Cuando el refugio pasa la donación a {'confirmed'}
+    Entonces la donación está confirmada
+    Y la donación se muestra como {'Confirmada'}
+```
+
+### Cómo corren
+
+`bdd_widget_test` traduce cada escenario a un `testWidgets`, así que las pruebas
+BDD son widget tests normales y corren con `flutter test`.
+
+Eso es **la decisión de diseño que hace posible este CI**: la alternativa
+habitual, `flutter_gherkin`, usa `flutter_driver` y necesita un dispositivo o
+emulador conectado. El Jenkins de esta máquina corre como servicio de
+`LocalSystem`, sin sesión gráfica y sin ningún dispositivo: un escenario de
+`flutter_gherkin` nunca habría arrancado ahí.
+
+| Pieza | Dónde | Qué es |
+| --- | --- | --- |
+| Features | `test/bdd/*.feature` | Los requisitos en Gherkin. Lo único que se edita a mano. |
+| Pruebas generadas | `test/bdd/*_test.dart` | Las escribe `build_runner`. Llevan `// GENERATED CODE` y están commiteadas para que `flutter test` funcione sin generar nada. |
+| Definiciones de pasos | `test/bdd_steps/*.dart` | Una función por paso. `_mundo.dart`, `_pantallas.dart` y `_datos.dart` son los auxiliares (no son pasos). |
+| Hooks | `test/bdd_hooks/hooks.dart` | Reinician el estado compartido antes y después de cada escenario. |
+| Configuración | `build.yaml` | Dónde van los pasos y los hooks, y los imports de los archivos generados. |
+| Etiqueta | `dart_test.yaml` | Declara la etiqueta `bdd` que separa las dos etapas de pruebas. |
+
+En local:
+
+```sh
+dart run build_runner build      # tras editar cualquier .feature
+flutter test --tags bdd          # solo los escenarios
+flutter test --exclude-tags bdd  # solo las unitarias
+flutter test                     # todo
+```
+
+`build.yaml` fija `customHeaders`. Sin eso el generador escribe
+`import 'package:material_ui/material_ui.dart'` en cada archivo generado, que no
+es una dependencia de este proyecto y **no compila**.
+
+### Cómo se ve en Jenkins
+
+`flutter test` no habla Cucumber: su `--file-reporter json` son tests sueltos.
+Los dos scripts de `tool/` cierran ese hueco.
+
+```
+test/bdd/*.feature  ─┐
+                     ├─> cucumber_report.dart ─> cucumber.json ─┬─> plugin cucumber-reports
+build/reports/        │                                         │
+  bdd-report.json  ──┘                                          └─> cucumber_html.dart
+                                                                      ─> cucumber-html/ ─> publishHTML
+```
+
+`cucumber_report.dart` parsea los `.feature` (estructura, etiquetas, líneas,
+tablas, `Regla:` y `Esquema del escenario:`) y los cruza con los resultados de
+`flutter test`. Qué es exacto y qué no, porque conviene saberlo al leer el
+reporte:
+
+- **Exacto**: qué features y escenarios hay, sus etiquetas y líneas, el texto de
+  cada paso, y si cada escenario pasó o falló.
+- **Deducido**: cuál de los pasos falló. Se busca en la traza el primer archivo
+  de `bdd_steps/` que aparezca; ese queda en rojo, los anteriores en verde y los
+  siguientes en gris. Al fallar un `testWidgets`, el evento `error` de
+  `flutter test` solo trae *«Test failed. See exception logs above.»* con la
+  traza vacía: el volcado con el valor esperado y el obtenido llega por un
+  evento `print`, y de ahí sale tanto la atribución como el mensaje del reporte.
+- **Aproximado**: el reparto del tiempo entre los pasos de un escenario.
+  `flutter test` cronometra el test completo, no paso a paso, así que la
+  duración se divide a partes iguales. El total por escenario sí es el real.
+
+El HTML de `cucumber_html.dart` existe porque **`cucumber-reports` no estaba
+instalado en este Jenkins** y `htmlpublisher` sí. Dos cosas de ese HTML vienen
+impuestas por Jenkins, no son capricho:
+
+- El CSS va en `estilo.css`, no en un `<style>`. Jenkins sirve los archivos del
+  workspace con `Content-Security-Policy: default-src 'none'; style-src 'self'`:
+  una hoja del mismo origen carga, el CSS incrustado se descarta y el reporte
+  saldría sin formato.
+- Los escenarios se plieguan con `<details>`, que es HTML. Esa misma cabecera
+  bloquea cualquier JavaScript.
+
+Los dos `publish` del bloque `post` van envueltos en `try`: en un pipeline
+declarativo, un step de un plugin ausente tumbaría el `post` completo y con él
+el archivado de artefactos. Así, si falta un plugin, se escribe un aviso y el
+build sigue.
+
+### Añadir un escenario
+
+1. Escribe el escenario en el `.feature` que le corresponda.
+2. `dart run build_runner build`. Genera la prueba y, para cada paso nuevo, un
+   archivo en `test/bdd_steps/` con `throw UnimplementedError()`.
+3. Implementa ese paso. El generador **nunca sobrescribe** un archivo de pasos
+   que ya existe, así que un paso reutilizado no se toca.
+4. `flutter test --tags bdd`.
+
+Dos cosas que muerden al escribir features:
+
+- **En una tabla, las celdas llegan con su tipo.** `'dog'` es `String` y `8` es
+  `num`. Pasarle `int.parse` a un `8` sin comillas falla con
+  `type 'int' is not a subtype of type 'String'`.
+- **En un `Esquema del escenario:`, el placeholder va desnudo**
+  (`... el tramo de edad <tramo>`) y la celda lleva las comillas (`'joven'`).
+  Escribir `{'<tramo>'}` con una celda ya entrecomillada genera `''joven''`, que
+  no es Dart válido y rompe `build_runner`.
 
 ## Decisiones de configuración
 
-- **`--no-fatal-infos` en el análisis.** El proyecto tiene ~116 avisos de nivel
-  `info` (sobre todo `withOpacity` deprecado) y 0 errores o *warnings*. Sin esa
-  bandera, `flutter analyze` devuelve código 1 y el build quedaría siempre rojo.
-  Cuando limpies esos avisos, quita la bandera para volverlos bloqueantes.
+- **El análisis es estricto.** Ya no lleva `--no-fatal-infos`: el proyecto está
+  en **0 avisos**, así que cualquier aviso nuevo rompe el build y se corrige en
+  el momento en vez de acumularse. Eso incluye el código de las pruebas BDD;
+  los archivos que genera `build_runner` traen su propio
+  `// ignore_for_file: type=lint, type=warning`.
 
-- **El formato no bloquea.** `dart format` cambiaría 54 de 55 archivos. La etapa
-  avisa en consola sin tumbar el build. Si ejecutas `dart format .` y commiteas
-  el resultado, puedes convertirla en una etapa bloqueante.
+- **El formato no bloquea.** `dart format` cambiaría 75 de 148 archivos (deuda
+  anterior a este pipeline, más los 7 `*_test.dart` generados, que los formatea
+  el generador con su propio estilo). La etapa avisa en consola sin tumbar el
+  build. Si ejecutas `dart format .` y commiteas el resultado, puedes
+  convertirla en una etapa bloqueante.
 
 - **Variables de entorno explícitas en el `Jenkinsfile`.** El servicio de Jenkins
   corre como `LocalSystem`, que no hereda el `PATH` ni el `ANDROID_HOME` de tu
@@ -154,15 +288,49 @@ global de `SYSTEM`, que requeriría permisos de administrador.
   `C:\ProgramData\Jenkins\.jenkins`.
 - Flutter 3.47.8 (Dart 3.13.7) en `C:\src\flutter`, JDK 21, Android SDK 37.0.0
   con todas las licencias aceptadas.
-- `flutter test` → 3 pruebas en verde; conversión a JUnit XML con `junitreport`
-  funcionando.
 - `flutter build apk --debug` → `app-debug.apk` generado correctamente.
-- **Job `Adopet-CI`, build #4: SUCCESS en 7,2 min** (8 etapas, 76 plugins
-  activos, 0 con dependencias insatisfechas). Artefactos archivados:
-  `app-debug.apk`, `adopet-web.zip`, `junit.xml`, `test-report.json`,
-  `lcov.info`. Reporte JUnit con las 3 pruebas en `PASSED`.
-  Los builds siguientes son más rápidos: las cachés de pub y Gradle ya están
-  calientes en `C:\ProgramData\Jenkins\caches\`.
+- **Job `Adopet-CI`, build #4: SUCCESS en 7,2 min**, con el pipeline de 8 etapas
+  anterior al BDD (76 plugins activos, 0 con dependencias insatisfechas).
+  Artefactos archivados: `app-debug.apk`, `adopet-web.zip`, `junit.xml`,
+  `test-report.json`, `lcov.info`. Los builds siguientes son más rápidos: las
+  cachés de pub y Gradle ya están calientes en
+  `C:\ProgramData\Jenkins\caches\`.
+
+### Las etapas de pruebas, ejecutadas tal como las lanza el pipeline
+
+Con los mismos comandos del `Jenkinsfile`, en este working tree:
+
+| Comando | Resultado |
+| --- | --- |
+| `flutter analyze` | `No issues found!` |
+| `flutter test --exclude-tags bdd --coverage` | **124 pruebas en verde** |
+| `dart run build_runner build` | 7 features → 7 `*_test.dart` |
+| `flutter test --tags bdd` | **34 escenarios en verde** |
+| `tool/cucumber_report.dart` | 7 features, 34 escenarios, 153 pasos, 0 fallos |
+| `tool/cucumber_html.dart` | `index.html` + `estilo.css`, 0 etiquetas mal cerradas |
+| `junitreport:tojunit` | `junit-unitarias.xml` y `junit-bdd.xml` |
+
+La atribución del paso que falla se comprobó rompiendo un paso a propósito: el
+reporte marcó en rojo exactamente `Entonces la donación está declarada` —no el
+`Dado` del `Antecedentes:`, que quedó en verde—, con `Expected: false / Actual:
+<true>` en el mensaje y los pasos siguientes en gris. El paso se dejó como
+estaba después de la prueba.
+
+### Lo que falta ejecutar en Jenkins
+
+El build con las nueve etapas **todavía no se ha lanzado**: el API de Jenkins
+pide autenticación (`403` sin token) y el token lo tienes que generar tú. Falta,
+en este orden:
+
+1. Commitear estos cambios en `main` — Jenkins hace checkout del commit, no del
+   working tree.
+2. `.\setup-jenkins.ps1 -JenkinsUser <usuario> -JenkinsToken <TU_TOKEN>`, que
+   ahora instala también `cucumber-reports` (`htmlpublisher` ya estaba) y
+   actualiza el job.
+
+Sin `cucumber-reports` el build **no falla**: el `try` del `post` escribe un
+aviso, y el reporte sigue visible como *Reporte BDD (Cucumber)* vía
+`publishHTML`, con el `cucumber.json` archivado.
 
 ## Problemas frecuentes
 
@@ -174,9 +342,24 @@ Comprueba que `FLUTTER_HOME` en el `Jenkinsfile` apunte a tu instalación real
 `Jenkinsfile`; el SDK está en el perfil de tu usuario, no en una ruta global.
 
 **El reporte de pruebas sale vacío** — el pipeline instala `junitreport` con
-`dart pub global activate` en cada build; si la máquina está sin red, ese paso
-falla en silencio y no se genera `build/reports/junit.xml`. Las pruebas siguen
-corriendo y el build sigue siendo válido.
+`dart pub global activate` en la etapa de dependencias; si la máquina está sin
+red, ese paso falla en silencio y no se generan los `build/reports/junit-*.xml`.
+Las pruebas siguen corriendo y el build sigue siendo válido.
+
+**`UnimplementedError` en un escenario BDD** — hay un paso del `.feature` sin
+implementar. `build_runner` le creó el archivo en `test/bdd_steps/` con ese
+`throw`, y la consola del build dice cuál. Pasa al añadir un escenario y
+commitear sin implementar el paso nuevo.
+
+**La etapa BDD falla en `dart run build_runner build`** — normalmente es Gherkin
+inválido. El parser oficial (`cucumber_gherkin`) dice archivo, línea y columna.
+El caso más común es `{'<placeholder>'}` con la celda ya entrecomillada, que
+genera `''valor''`.
+
+**El reporte Cucumber no aparece en el build** — mira la consola: si dice
+*«falta el plugin cucumber-reports»*, abre el enlace *Reporte BDD (Cucumber)*
+del build (lo publica `htmlpublisher`) o instala el plugin con
+`setup-jenkins.ps1`.
 
 **APK en modo `release`** — `android/app/build.gradle.kts` solo configura firma
 si existe la variable `ADOPET_KEYSTORE_PATH`. Sin ella, el `release` queda sin

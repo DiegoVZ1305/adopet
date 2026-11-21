@@ -1,0 +1,22 @@
+# Generacion de las pruebas BDD a partir de test/bdd/*.feature.
+#
+# bdd_widget_test traduce cada escenario de Gherkin a un testWidgets normal,
+# asi que las pruebas BDD corren con "flutter test" y no necesitan emulador
+# ni flutter_driver. Eso es lo que permite ejecutarlas en el Jenkins de esta
+# maquina, que no tiene ningun dispositivo conectado.
+targets:
+  $default:
+    builders:
+      bdd_widget_test|featureBuilder:
+        options:
+          # Un solo directorio de pasos compartido por todas las features,
+          # en vez de una carpeta "step" al lado de cada archivo.
+          stepFolderName: bdd_steps
+          # Los hooks limpian el estado compartido entre escenarios.
+          addHooks: true
+          hookFolderName: bdd_hooks
+          # Sin esto el generador importa "package:material_ui/material_ui.dart",
+          # que no es una dependencia de este proyecto y no compila.
+          customHeaders:
+            - "import 'package:flutter/material.dart';"
+            - "import 'package:flutter_test/flutter_test.dart';"
