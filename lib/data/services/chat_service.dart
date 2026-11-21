@@ -1,11 +1,20 @@
-// lib/data/services/chat_service.dart
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/config/query_limits.dart';
 import '../models/message.dart';
 
 class ChatService {
-  final _client = Supabase.instance.client;
+  ChatService({SupabaseClient? client})
+      : _client = client ?? Supabase.instance.client;
 
-  String get _userId => _client.auth.currentUser!.id;
+  final SupabaseClient _client;
+
+  /// Id del usuario autenticado; lanza un error legible si no hay sesion.
+  String get _userId {
+    final id = _client.auth.currentUser?.id;
+    if (id == null) throw StateError('No hay una sesion activa');
+    return id;
+  }
 
   // Obtener o crear un chat con un refugio
   Future<String> getOrCreateChat(String shelterId) async {
@@ -20,12 +29,26 @@ class ChatService {
     if (existing != null) return existing['id'] as String;
 
     // Crear nuevo chat
-    final created = await _client.from('chats').insert({
-      'user_id': _userId,
-      'shelter_id': shelterId,
-    }).select('id').single();
+    try {
+      final created = await _client.from('chats').insert({
+        'user_id': _userId,
+        'shelter_id': shelterId,
+      }).select('id').single();
 
-    return created['id'] as String;
+      return created['id'] as String;
+    } on PostgrestException catch (e) {
+      // 23505: otra pestaña lo creo entre la consulta y el insert.
+      // El indice unico chats_user_shelter_key evita el duplicado; aqui
+      // basta con releer el que gano la carrera.
+      if (e.code != '23505') rethrow;
+      final ganador = await _client
+          .from('chats')
+          .select('id')
+          .eq('user_id', _userId)
+          .eq('shelter_id', shelterId)
+          .single();
+      return ganador['id'] as String;
+    }
   }
 
   // Adoptante: sus chats con refugios (dos pasos para evitar FK ambigua)
@@ -35,7 +58,8 @@ class ChatService {
           .from('chats')
           .select('id, shelter_id, created_at, messages(content, created_at, is_read, sender_id)')
           .eq('user_id', _userId)
-          .order('created_at', ascending: false) as List,
+          .order('created_at', ascending: false)
+          .limit(QueryLimits.userList) as List,
     );
 
     if (raw.isEmpty) return [];
@@ -73,7 +97,8 @@ class ChatService {
           .from('chats')
           .select('id, user_id, created_at, messages(content, created_at, is_read, sender_id)')
           .eq('shelter_id', shelter['id'] as String)
-          .order('created_at', ascending: false) as List,
+          .order('created_at', ascending: false)
+          .limit(QueryLimits.userList) as List,
     );
 
     if (chats.isEmpty) return [];
@@ -102,7 +127,8 @@ class ChatService {
         .from('messages')
         .select()
         .eq('chat_id', chatId)
-        .order('created_at', ascending: true);
+        .order('created_at', ascending: true)
+        .limit(QueryLimits.messages);
 
     return (data as List)
         .map((e) => Message.fromJson(e as Map<String, dynamic>))
@@ -132,8 +158,6 @@ class ChatService {
     }
   }
 
-  // Suscripción a actualizaciones de is_read en mensajes de un chat
-  // → el emisor se entera cuando el receptor leyó sus mensajes
   RealtimeChannel subscribeToMessageUpdates(
     String chatId,
     void Function(String messageId, bool isRead) onUpdate,
@@ -183,8 +207,6 @@ class ChatService {
         .subscribe();
   }
 
-  // Suscripción global — avisa cuando llega cualquier mensaje nuevo
-  // que NO fue enviado por el usuario actual (para actualizar la lista de chats)
   RealtimeChannel subscribeToIncomingMessages(
     void Function() onIncoming,
   ) {
@@ -207,8 +229,6 @@ class ChatService {
         .subscribe();
   }
 
-  // Suscripción a cambios de estado en adoption_requests
-  // (para que el adoptante vea aprobaciones/rechazos en tiempo real)
   RealtimeChannel subscribeToAdoptionStatus(
     void Function(String requestId, String newStatus) onStatusChange,
   ) {
@@ -235,8 +255,6 @@ class ChatService {
         .subscribe();
   }
 
-  // Suscripción a cambios de estado en meetings
-  // (para que el adoptante vea confirmaciones/rechazos en tiempo real)
   RealtimeChannel subscribeToMeetingStatus(
     void Function(String meetingId, String newStatus) onStatusChange,
   ) {
@@ -261,5 +279,15 @@ class ChatService {
           },
         )
         .subscribe();
+  }
+
+  /// Cierra el canal y lo saca del cliente.
+  ///
+  /// Con unsubscribe() a secas el canal deja de recibir, pero sigue
+  /// registrado en el cliente y se acumulan al entrar y salir de las
+  /// pantallas. removeChannel() lo quita de la lista.
+  void closeChannel(RealtimeChannel? channel) {
+    if (channel == null) return;
+    _client.removeChannel(channel);
   }
 }

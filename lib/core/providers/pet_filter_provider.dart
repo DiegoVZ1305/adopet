@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../data/models/pet_filter.dart';
 
 final petFilterProvider =

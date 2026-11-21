@@ -1,4 +1,3 @@
-// lib/presentation/screens/roles/shelter_donations_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -6,12 +5,16 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/theme/app_theme.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive.dart';
+import '../../widgets/common.dart';
 
 final _shelterDonationsProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
   final client = Supabase.instance.client;
-  final userId = client.auth.currentUser!.id;
+  final userId = client.auth.currentUser?.id;
+  if (userId == null) return [];
 
   final shelter = await client
       .from('shelters')
@@ -42,7 +45,7 @@ class _ShelterDonationsScreenState
     extends ConsumerState<ShelterDonationsScreen> {
   bool _exporting = false;
 
-  // ── Exportar PDF ──────────────────────────────────────────────────
+  // Exportar PDF
 
   Future<void> _exportPdf(List<Map<String, dynamic>> donations) async {
     setState(() => _exporting = true);
@@ -71,7 +74,7 @@ class _ShelterDonationsScreenState
                         fontSize: 20, fontWeight: pw.FontWeight.bold),
                   ),
                   pw.Text(
-                    'AdoptaPet',
+                    'AdoPet',
                     style: pw.TextStyle(
                         fontSize: 14,
                         fontWeight: pw.FontWeight.bold,
@@ -82,7 +85,7 @@ class _ShelterDonationsScreenState
               pw.SizedBox(height: 4),
               pw.Text(
                 'Generado el $today',
-                style: pw.TextStyle(
+                style: const pw.TextStyle(
                     fontSize: 10, color: PdfColors.grey600),
               ),
               pw.Divider(color: PdfColors.grey300),
@@ -96,7 +99,7 @@ class _ShelterDonationsScreenState
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    'AdoptaPet — Reporte de Donaciones',
+                    'AdoPet — Reporte de Donaciones',
                     style: const pw.TextStyle(
                         fontSize: 8, color: PdfColors.grey),
                   ),
@@ -110,7 +113,7 @@ class _ShelterDonationsScreenState
             ],
           ),
           build: (ctx) => [
-            // ── Tarjeta de resumen ──────────────────────────
+            // Tarjeta de resumen
             pw.Container(
               padding: const pw.EdgeInsets.all(14),
               decoration: pw.BoxDecoration(
@@ -123,7 +126,7 @@ class _ShelterDonationsScreenState
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
                 children: [
-                  _pdfStat('Total recaudado',
+                  _pdfStat('Total registrado',
                       'Bs. ${total.toStringAsFixed(2)}', true),
                   _pdfDivider(),
                   _pdfStat('Donaciones', '${donations.length}', false),
@@ -139,7 +142,7 @@ class _ShelterDonationsScreenState
 
             pw.SizedBox(height: 20),
 
-            // ── Tabla de donaciones ──────────────────────────
+            // Tabla de donaciones
             pw.Table(
               border: pw.TableBorder.all(
                   color: PdfColors.grey300, width: 0.5),
@@ -275,7 +278,7 @@ class _ShelterDonationsScreenState
   pw.Widget _pdfDivider() => pw.Container(
         width: 0.5, height: 36, color: PdfColors.grey300);
 
-  // ── Build ─────────────────────────────────────────────────────────
+  // Build
 
   @override
   Widget build(BuildContext context) {
@@ -314,32 +317,22 @@ class _ShelterDonationsScreenState
       ),
       body: asyncDonations.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.error_outline, size: 48, color: Colors.red),
-              const SizedBox(height: 12),
-              const Text('Error al cargar donaciones'),
-              const SizedBox(height: 8),
-              ElevatedButton(
-                onPressed: () => ref.invalidate(_shelterDonationsProvider),
-                child: const Text('Reintentar'),
-              ),
-            ],
-          ),
+        error: (e, _) => ErrorState(
+          title: 'Error al cargar donaciones',
+          message: '$e',
+          onRetry: () => ref.invalidate(_shelterDonationsProvider),
         ),
         data: (donations) {
           if (donations.isEmpty) {
-            return const Center(
+            return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(Icons.volunteer_activism_outlined,
-                      size: 64, color: Colors.grey),
-                  SizedBox(height: 12),
+                      size: 64, color: context.c.textSub),
+                  const SizedBox(height: 12),
                   Text('Aún no hay donaciones',
-                      style: TextStyle(color: Colors.grey)),
+                      style: TextStyle(color: context.c.textSub)),
                 ],
               ),
             );
@@ -348,21 +341,22 @@ class _ShelterDonationsScreenState
           final total = donations.fold(
               0.0, (s, d) => s + (d['amount'] as num).toDouble());
 
-          return RefreshIndicator(
+          return R.constrain(
+            RefreshIndicator(
             onRefresh: () async =>
                 ref.invalidate(_shelterDonationsProvider),
-            color: AppTheme.secondary,
+            color: context.c.ink,
             child: Column(
               children: [
-                // ── Resumen ──────────────────────────────
+                // Resumen
                 Container(
                   margin: const EdgeInsets.all(16),
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        AppTheme.secondary,
-                        AppTheme.secondary.withValues(alpha: 0.75),
+                        context.c.ink,
+                        context.c.ink.withValues(alpha: 0.75),
                       ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -375,7 +369,7 @@ class _ShelterDonationsScreenState
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Total recaudado',
+                          const Text('Total registrado',
                               style: TextStyle(
                                   color: Colors.white70, fontSize: 13)),
                           const SizedBox(height: 4),
@@ -410,33 +404,33 @@ class _ShelterDonationsScreenState
                   ),
                 ),
 
-                // ── Nota de exportar (solo primera vez) ──
+                // Nota de exportar (solo primera vez)
                 Container(
                   margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   padding: const EdgeInsets.symmetric(
                       horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: AppTheme.secondary.withValues(alpha: 0.07),
+                    color: context.c.ink.withValues(alpha: 0.07),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                        color: AppTheme.secondary.withValues(alpha: 0.2)),
+                        color: context.c.ink.withValues(alpha: 0.2)),
                   ),
                   child: Row(
                     children: [
                       Icon(Icons.picture_as_pdf_outlined,
-                          color: AppTheme.secondary, size: 18),
+                          color: context.c.ink, size: 18),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Toca el ícono PDF en la barra superior para exportar el reporte.',
-                          style: TextStyle(fontSize: 12, color: Colors.black54),
+                          style: TextStyle(fontSize: 12, color: context.c.textSub),
                         ),
                       ),
                     ],
                   ),
                 ),
 
-                // ── Lista ────────────────────────────────
+                // Lista
                 Expanded(
                   child: ListView.separated(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -457,11 +451,11 @@ class _ShelterDonationsScreenState
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
                             color:
-                                AppTheme.secondary.withValues(alpha: 0.1),
+                                context.c.ink.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(Icons.volunteer_activism,
-                              color: AppTheme.secondary),
+                          child: Icon(Icons.volunteer_activism,
+                              color: context.c.ink),
                         ),
                         title: Text(
                           'Bs. ${(d['amount'] as num).toStringAsFixed(2)}',
@@ -480,8 +474,8 @@ class _ShelterDonationsScreenState
                                 (d['message'] as String).isNotEmpty)
                               Text(
                                 '"${d['message']}"',
-                                style: const TextStyle(
-                                    color: Colors.grey,
+                                style: TextStyle(
+                                    color: context.c.textSub,
                                     fontSize: 12,
                                     fontStyle: FontStyle.italic),
                                 maxLines: 1,
@@ -489,8 +483,8 @@ class _ShelterDonationsScreenState
                               ),
                             Text(
                               dateFmt.format(dt),
-                              style: const TextStyle(
-                                  color: Colors.grey, fontSize: 12),
+                              style: TextStyle(
+                                  color: context.c.textSub, fontSize: 12),
                             ),
                           ],
                         ),
@@ -498,13 +492,13 @@ class _ShelterDonationsScreenState
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFE8F5E9),
+                            color: context.c.surface,
                             borderRadius: BorderRadius.circular(20),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Recibida',
                             style: TextStyle(
-                              color: AppTheme.secondary,
+                              color: context.c.ink,
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                             ),
@@ -516,6 +510,8 @@ class _ShelterDonationsScreenState
                 ),
               ],
             ),
+            ),
+            maxWidth: 900,
           );
         },
       ),

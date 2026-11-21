@@ -1,8 +1,9 @@
-// lib/presentation/widgets/shelter_card.dart
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../core/theme/app_colors.dart';
 import '../../data/models/shelter.dart';
-import '../../core/theme/app_theme.dart';
+import 'common.dart';
 
 class ShelterCard extends StatelessWidget {
   final Shelter shelter;
@@ -12,7 +13,7 @@ class ShelterCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: context.c.card,
       borderRadius: BorderRadius.circular(16),
       elevation: 0,
       child: InkWell(
@@ -21,11 +22,11 @@ class ShelterCard extends StatelessWidget {
         child: Container(
           margin: const EdgeInsets.only(bottom: 16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.c.card,
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.07),
+                color: context.c.shadow,
                 blurRadius: 12,
                 offset: const Offset(0, 4),
               ),
@@ -34,7 +35,7 @@ class ShelterCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Header ──────────────────────────────────
+              // Header
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(
@@ -44,25 +45,21 @@ class ShelterCard extends StatelessWidget {
                       width: 54,
                       height: 54,
                       decoration: BoxDecoration(
-                        color: AppTheme.primary.withOpacity(0.1),
+                        color: context.c.primary.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: shelter.imageUrl != null
                           ? ClipRRect(
                               borderRadius: BorderRadius.circular(12),
-                              child: Image.network(
-                                shelter.imageUrl!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(
-                                  Icons.home_work_outlined,
-                                  color: AppTheme.primary,
-                                  size: 28,
-                                ),
+                              child: RemoteImage(
+                                url: shelter.imageUrl,
+                                placeholderIcon: Icons.home_work_outlined,
+                                placeholderIconSize: 28,
                               ),
                             )
-                          : const Icon(
+                          : Icon(
                               Icons.home_work_outlined,
-                              color: AppTheme.primary,
+                              color: context.c.primary,
                               size: 28,
                             ),
                     ),
@@ -81,8 +78,8 @@ class ShelterCard extends StatelessWidget {
                           if (shelter.address != null)
                             Text(
                               shelter.address!,
-                              style: const TextStyle(
-                                color: Colors.grey,
+                              style: TextStyle(
+                                color: context.c.textSub,
                                 fontSize: 13,
                               ),
                               maxLines: 1,
@@ -97,19 +94,19 @@ class ShelterCard extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: AppTheme.primary.withOpacity(0.1),
+                          color: context.c.primary.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.pets,
-                                size: 12, color: AppTheme.primary),
+                            Icon(Icons.pets,
+                                size: 12, color: context.c.primaryDeep),
                             const SizedBox(width: 4),
                             Text(
                               '${shelter.petCount}',
-                              style: const TextStyle(
-                                color: AppTheme.primary,
+                              style: TextStyle(
+                                color: context.c.primaryDeep,
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -121,14 +118,14 @@ class ShelterCard extends StatelessWidget {
                 ),
               ),
 
-              // ── Descripción ──────────────────────────────
+              // Descripción
               if (shelter.description != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   child: Text(
                     shelter.description!,
-                    style: const TextStyle(
-                      color: Colors.grey,
+                    style: TextStyle(
+                      color: context.c.textSub,
                       fontSize: 14,
                       height: 1.5,
                     ),
@@ -137,7 +134,7 @@ class ShelterCard extends StatelessWidget {
                   ),
                 ),
 
-              // ── Info chips ───────────────────────────────
+              // Info chips
               if (shelter.phone != null || shelter.email != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -148,25 +145,25 @@ class ShelterCard extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.phone_outlined,
-                                size: 13, color: Colors.grey),
+                            Icon(Icons.phone_outlined,
+                                size: 13, color: context.c.textSub),
                             const SizedBox(width: 4),
                             Text(shelter.phone!,
-                                style: const TextStyle(
-                                    color: Colors.grey, fontSize: 13)),
+                                style: TextStyle(
+                                    color: context.c.textSub, fontSize: 13)),
                           ],
                         ),
                       if (shelter.email != null)
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.email_outlined,
-                                size: 13, color: Colors.grey),
+                            Icon(Icons.email_outlined,
+                                size: 13, color: context.c.textSub),
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(shelter.email!,
-                                  style: const TextStyle(
-                                      color: Colors.grey, fontSize: 13),
+                                  style: TextStyle(
+                                      color: context.c.textSub, fontSize: 13),
                                   overflow: TextOverflow.ellipsis),
                             ),
                           ],
@@ -177,7 +174,7 @@ class ShelterCard extends StatelessWidget {
 
               const Divider(height: 1),
 
-              // ── Botones ──────────────────────────────────
+              // Botones
               Padding(
                 padding: const EdgeInsets.all(12),
                 child: Row(
@@ -189,9 +186,9 @@ class ShelterCard extends StatelessWidget {
                         icon: const Icon(Icons.map_outlined, size: 18),
                         label: const Text('Ver en mapa'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.primary,
-                          side: const BorderSide(
-                              color: AppTheme.primary, width: 1),
+                          foregroundColor: context.c.primary,
+                          side: BorderSide(
+                              color: context.c.primary, width: 1),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10)),
                           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -207,8 +204,8 @@ class ShelterCard extends StatelessWidget {
                         icon: const Icon(Icons.volunteer_activism, size: 18),
                         label: const Text('Donar'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primary,
-                          foregroundColor: Colors.white,
+                          backgroundColor: context.c.primary,
+                          foregroundColor: context.c.onAccent,
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10)),
                           padding: const EdgeInsets.symmetric(vertical: 10),

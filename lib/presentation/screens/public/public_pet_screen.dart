@@ -1,19 +1,12 @@
-// lib/presentation/screens/public/public_pet_screen.dart
-//
-// Página PÚBLICA — no requiere autenticación.
-// Se abre cuando alguien escanea el QR de una mascota.
-//
-// Para que funcione sin login, ejecuta en Supabase:
-//   CREATE POLICY "Public puede ver mascotas" ON pets
-//     FOR SELECT TO anon USING (true);
-//   CREATE POLICY "Public puede ver refugios" ON shelters
-//     FOR SELECT TO anon USING (true);
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../../core/theme/app_theme.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/pet_labels.dart';
+import '../../../core/utils/responsive.dart';
+import '../../widgets/common.dart';
 
 class PublicPetScreen extends StatefulWidget {
   final String petId;
@@ -38,8 +31,6 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
   Future<void> _load() async {
     setState(() { _loading = true; _error = null; });
     try {
-      // Usa la anon key — no requiere sesión activa.
-      // Si hay RLS restrictivo, lanzará un error de permisos.
       final petData = await Supabase.instance.client
           .from('pets')
           .select()
@@ -81,93 +72,41 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
     }
   }
 
-  // ── helpers ─────────────────────────────────────────────────────
-  String _species(dynamic v) {
-    final s = v?.toString() ?? '';
-    return s == 'dog' ? 'Perro' : s == 'cat' ? 'Gato' : s.isEmpty ? '' : s;
-  }
-
-  String _gender(dynamic v) {
-    final s = v?.toString() ?? '';
-    return s == 'male' ? 'Macho' : s == 'female' ? 'Hembra' : s.isEmpty ? '' : s;
-  }
-
-  String _age(dynamic v) {
-    final m = v is int ? v : int.tryParse(v?.toString() ?? '');
-    if (m == null) return 'Desconocida';
-    if (m < 12)   return '$m ${m == 1 ? "mes" : "meses"}';
-    final y = m ~/ 12;
-    return '$y ${y == 1 ? "año" : "años"}';
-  }
-
-  String _bool(dynamic v) => v == true ? 'Sí' : v == false ? 'No' : '';
-
-  String _fmtVal(String key, dynamic val) {
-    if (val == null) return '';
-    if (key == 'species')    return _species(val);
-    if (key == 'gender')     return _gender(val);
-    if (key == 'age_months') return _age(val);
-    if (key == 'is_adopted') return val == true ? 'Ya fue adoptado' : 'Disponible para adopción';
-    if (val is bool)         return _bool(val);
-    return val.toString();
-  }
-
-  static const Map<String, String> _labels = {
-    'species':      'Especie',
-    'breed':        'Raza',
-    'gender':       'Género',
-    'age_months':   'Edad',
-    'is_adopted':   'Estado',
-    'color':        'Color',
-    'size':         'Tamaño',
-    'weight_kg':    'Peso (kg)',
-    'vaccinated':   'Vacunado',
-    'dewormed':     'Desparasitado',
-    'sterilized':   'Esterilizado',
-    'microchip':    'Microchip',
-    'personality':  'Personalidad',
-    'health_notes': 'Notas de salud',
-    'good_with_kids':  'Con niños',
-    'good_with_dogs':  'Con perros',
-    'good_with_cats':  'Con gatos',
-  };
-
   static const Set<String> _skip = {
-    'id', 'shelter_id', 'image_url', 'extra_images',
-    'created_at', 'updated_at', 'qr_url', 'name', 'description',
+    ...PetLabels.petSkip, 'name', 'description',
   };
 
   static const Set<String> _shelterSkip = {
-    'id', 'user_id', 'image_url', 'lat', 'lng',
-    'latitude', 'longitude', 'created_at', 'updated_at',
-    'name', 'description',
+    ...PetLabels.shelterSkip, 'name', 'description',
   };
 
   Future<void> _launchPhone(String phone) async {
     final uri = Uri.parse('tel:$phone');
-    if (await canLaunchUrl(uri)) launchUrl(uri);
+    if (await canLaunchUrl(uri)) await launchUrl(uri);
   }
 
   Future<void> _launchWhatsApp(String phone) async {
     final clean = phone.replaceAll(RegExp(r'[^\d+]'), '');
     final uri   = Uri.parse('https://wa.me/$clean');
-    if (await canLaunchUrl(uri)) launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   Future<void> _launchEmail(String email) async {
     final uri = Uri.parse('mailto:$email');
-    if (await canLaunchUrl(uri)) launchUrl(uri);
+    if (await canLaunchUrl(uri)) await launchUrl(uri);
   }
 
-  // ── Build ────────────────────────────────────────────────────────
+  // Build
   @override
   Widget build(BuildContext context) {
     final name = _pet?['name']?.toString() ?? 'Mascota';
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F7F7),
+      backgroundColor: context.c.surface,
       appBar: AppBar(
-        backgroundColor: AppTheme.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: context.c.bg,
+        foregroundColor: context.c.textMain,
         title: Text(name),
         leading: Navigator.canPop(context)
             ? IconButton(
@@ -176,49 +115,31 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
               )
             : null,
       ),
-      body: _buildBody(),
+      body: R.constrain(_buildBody(), maxWidth: R.maxContent),
     );
   }
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CircularProgressIndicator(color: AppTheme.primary),
-            SizedBox(height: 16),
+            CircularProgressIndicator(color: context.c.primary),
+            const SizedBox(height: 16),
             Text('Cargando información...',
-                style: TextStyle(color: AppTheme.textSub)),
+                style: TextStyle(color: context.c.textSub)),
           ],
         ),
       );
     }
 
     if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.pets, size: 64, color: AppTheme.primary),
-              const SizedBox(height: 20),
-              const Text('No se pudo cargar',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Text(_error!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: AppTheme.textSub)),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: _load,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
-              ),
-            ],
-          ),
-        ),
+      return ErrorState(
+        icon: Icons.pets,
+        title: 'No se pudo cargar',
+        message: _error,
+        onRetry: _load,
       );
     }
 
@@ -229,9 +150,9 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
     final name      = pet['name']?.toString() ?? '';
     final desc      = pet['description']?.toString() ?? '';
     final isAdopted = pet['is_adopted'] == true;
-    final species   = _species(pet['species']);
-    final gender    = _gender(pet['gender']);
-    final age       = _age(pet['age_months']);
+    final species   = PetLabels.species(pet['species']);
+    final gender    = PetLabels.gender(pet['gender']);
+    final age       = PetLabels.age(pet['age_months']);
 
     // Campos adicionales del animal
     const orderedKeys = [
@@ -241,18 +162,18 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
       'good_with_dogs', 'good_with_cats', 'personality', 'health_notes',
     ];
 
-    final dataRows = <_Row>[];
+    final dataRows = <LabeledValue>[];
     for (final key in orderedKeys) {
       final val = pet[key];
       if (val == null || val.toString().isEmpty) continue;
-      dataRows.add(_Row(_labels[key] ?? key, _fmtVal(key, val)));
+      dataRows.add(LabeledValue(PetLabels.pet[key] ?? key, PetLabels.value(key, val)));
     }
     for (final e in pet.entries) {
       if (_skip.contains(e.key)) continue;
       if (orderedKeys.contains(e.key)) continue;
       final val = e.value;
       if (val == null || val.toString().isEmpty) continue;
-      dataRows.add(_Row(_labels[e.key] ?? e.key, _fmtVal(e.key, val)));
+      dataRows.add(LabeledValue(PetLabels.pet[e.key] ?? e.key, PetLabels.value(e.key, val)));
     }
 
     // Refugio
@@ -262,13 +183,13 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
     final phone        = shelter['phone']?.toString();
     final email        = shelter['email']?.toString();
 
-    final extraShelter = <_Row>[];
+    final extraShelter = <LabeledValue>[];
     for (final e in shelter.entries) {
       if (_shelterSkip.contains(e.key)) continue;
       if ({'phone','email','address','name','description'}.contains(e.key)) continue;
       final val = e.value;
       if (val == null || val.toString().isEmpty) continue;
-      extraShelter.add(_Row(e.key, val.toString()));
+      extraShelter.add(LabeledValue(e.key, val.toString()));
     }
 
     return SingleChildScrollView(
@@ -279,7 +200,7 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
 
-              // ── Foto ─────────────────────────────────────────────
+              // Foto
               if (imageUrl != null && imageUrl.isNotEmpty)
                 AspectRatio(
                   aspectRatio: 16 / 9,
@@ -287,23 +208,23 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
                     imageUrl,
                     fit: BoxFit.cover,
                     errorBuilder: (ctx, e, s) => Container(
-                      color: AppTheme.surface,
-                      child: const Icon(Icons.pets,
-                          size: 80, color: AppTheme.primary),
+                      color: context.c.surface,
+                      child: Icon(Icons.pets,
+                          size: 80, color: context.c.primary),
                     ),
                   ),
                 )
               else
                 Container(
                   height: 180,
-                  color: AppTheme.primary.withValues(alpha: 0.1),
-                  child: const Icon(Icons.pets,
-                      size: 80, color: AppTheme.primary),
+                  color: context.c.primary.withValues(alpha: 0.1),
+                  child: Icon(Icons.pets,
+                      size: 80, color: context.c.primary),
                 ),
 
-              // ── Cabecera ──────────────────────────────────────────
+              // Cabecera
               Container(
-                color: AppTheme.primary,
+                color: context.c.primary,
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -341,7 +262,7 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
 
               const SizedBox(height: 12),
 
-              // ── Ficha de datos ────────────────────────────────────
+              // Ficha de datos
               if (dataRows.isNotEmpty)
                 _Card(
                   icon: Icons.fact_check_outlined,
@@ -355,30 +276,30 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
 
               const SizedBox(height: 12),
 
-              // ── Descripción ───────────────────────────────────────
+              // Descripción
               if (desc.isNotEmpty)
                 _Card(
                   icon: Icons.notes_outlined,
                   title: 'Historia de $name',
                   child: Text(
                     desc,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       height: 1.6,
-                      color: AppTheme.textMain,
+                      color: context.c.textMain,
                     ),
                   ),
                 ),
 
               const SizedBox(height: 12),
 
-              // ── Refugio ───────────────────────────────────────────
+              // Refugio
               if (shelter.isNotEmpty)
                 _Card(
                   icon: Icons.home_work_outlined,
                   title: 'Dónde vive actualmente',
-                  color: const Color(0xFFF0FAF4),
-                  titleColor: const Color(0xFF2D6A4F),
+                  color: context.c.surface,
+                  titleColor: context.c.success,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -386,10 +307,10 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
                       if (shelterName != null) ...[
                         Text(
                           shelterName,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.bold,
-                            color: AppTheme.textMain,
+                            color: context.c.textMain,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -398,9 +319,9 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
                       if (shelterDesc.isNotEmpty) ...[
                         Text(
                           shelterDesc,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
-                            color: AppTheme.textSub,
+                            color: context.c.textSub,
                             height: 1.5,
                           ),
                         ),
@@ -421,12 +342,12 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
                         const SizedBox(height: 16),
                         const Divider(),
                         const SizedBox(height: 12),
-                        const Text(
+                        Text(
                           'Contactar al refugio',
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
-                            color: AppTheme.textSub,
+                            color: context.c.textSub,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -442,7 +363,7 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
                                 child: _ContactBtn(
                                   icon: Icons.call_outlined,
                                   label: 'Llamar',
-                                  color: const Color(0xFF2D6A4F),
+                                  color: context.c.success,
                                   onTap: () => _launchPhone(phone),
                                 ),
                               ),
@@ -451,7 +372,7 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
                                 child: _ContactBtn(
                                   icon: Icons.chat_outlined,
                                   label: 'WhatsApp',
-                                  color: const Color(0xFF25D366),
+                                  color: context.c.success,
                                   onTap: () => _launchWhatsApp(phone),
                                 ),
                               ),
@@ -468,7 +389,7 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
                           _ContactBtn(
                             icon: Icons.email_outlined,
                             label: 'Enviar correo a $email',
-                            color: AppTheme.primary,
+                            color: context.c.primary,
                             onTap: () => _launchEmail(email),
                           ),
                         ],
@@ -477,20 +398,20 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
                   ),
                 ),
 
-              // ── Footer ────────────────────────────────────────────
+              // Footer
               const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.symmetric(
                     horizontal: 20, vertical: 12),
                 child: Row(
                   children: [
-                    const Icon(Icons.pets,
-                        size: 16, color: AppTheme.textSub),
+                    Icon(Icons.pets,
+                        size: 16, color: context.c.textSub),
                     const SizedBox(width: 6),
-                    const Text(
-                      'AdoptaPet Bolivia',
+                    Text(
+                      'AdoPet Bolivia',
                       style: TextStyle(
-                          color: AppTheme.textSub, fontSize: 12),
+                          color: context.c.textSub, fontSize: 12),
                     ),
                     const Spacer(),
                     GestureDetector(
@@ -505,8 +426,8 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
                       },
                       child: Text(
                         'ID: ${widget.petId.substring(0, 8)}...',
-                        style: const TextStyle(
-                          color: AppTheme.textSub,
+                        style: TextStyle(
+                          color: context.c.textSub,
                           fontSize: 11,
                           fontFamily: 'monospace',
                         ),
@@ -524,12 +445,7 @@ class _PublicPetScreenState extends State<PublicPetScreen> {
   }
 }
 
-// ── Modelos y widgets de apoyo ────────────────────────────────────
-
-class _Row {
-  final String label, value;
-  const _Row(this.label, this.value);
-}
+// Modelos y widgets de apoyo
 
 class _StatusPill extends StatelessWidget {
   final bool isAdopted;
@@ -541,17 +457,17 @@ class _StatusPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: isAdopted
               ? Colors.orange.withValues(alpha: 0.2)
-              : const Color(0xFF6FCF97).withValues(alpha: 0.25),
+              : context.c.success.withValues(alpha: 0.25),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color:
-                isAdopted ? Colors.orange.shade200 : const Color(0xFF6FCF97),
+                isAdopted ? context.c.primary : context.c.success,
           ),
         ),
         child: Text(
           isAdopted ? 'Adoptado' : 'En adopción',
           style: TextStyle(
-            color: isAdopted ? Colors.orange.shade200 : const Color(0xFF6FCF97),
+            color: isAdopted ? context.c.primary : context.c.success,
             fontWeight: FontWeight.w700,
             fontSize: 12,
           ),
@@ -583,15 +499,16 @@ class _Card extends StatelessWidget {
   final IconData   icon;
   final String     title;
   final Widget     child;
-  final Color      color;
-  final Color      titleColor;
+  /// Sin valor, salen de la paleta del tema.
+  final Color?     color;
+  final Color?     titleColor;
 
   const _Card({
     required this.icon,
     required this.title,
     required this.child,
-    this.color      = Colors.white,
-    this.titleColor = AppTheme.primary,
+    this.color,
+    this.titleColor,
   });
 
   @override
@@ -601,7 +518,7 @@ class _Card extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppTheme.border),
+            border: Border.all(color: context.c.border),
           ),
           padding: const EdgeInsets.all(18),
           child: Column(
@@ -609,14 +526,15 @@ class _Card extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(icon, size: 18, color: titleColor),
+                  Icon(icon, size: 18,
+                      color: titleColor ?? context.c.primary),
                   const SizedBox(width: 8),
                   Text(
                     title,
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 15,
-                      color: titleColor,
+                      color: titleColor ?? context.c.primary,
                     ),
                   ),
                 ],
@@ -643,17 +561,17 @@ class _FieldRow extends StatelessWidget {
               width: 120,
               child: Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
-                    color: AppTheme.textSub),
+                    color: context.c.textSub),
               ),
             ),
             Expanded(
               child: Text(
                 value,
-                style: const TextStyle(
-                    fontSize: 14, color: AppTheme.textMain),
+                style: TextStyle(
+                    fontSize: 14, color: context.c.textMain),
               ),
             ),
           ],
@@ -672,12 +590,12 @@ class _IconRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 17, color: AppTheme.textSub),
+            Icon(icon, size: 17, color: context.c.textSub),
             const SizedBox(width: 10),
             Expanded(
               child: Text(text,
-                  style: const TextStyle(
-                      fontSize: 14, color: AppTheme.textMain)),
+                  style: TextStyle(
+                      fontSize: 14, color: context.c.textMain)),
             ),
           ],
         ),

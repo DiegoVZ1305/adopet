@@ -1,57 +1,57 @@
-// lib/data/services/pet_service.dart
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/config/query_limits.dart';
 import '../models/pet.dart';
-import '../models/pet_filter.dart'; // 👈 asegúrate de tener esto
+import '../models/pet_filter.dart';
 
 class PetService {
-  final _client = Supabase.instance.client;
+  PetService({SupabaseClient? client})
+      : _client = client ?? Supabase.instance.client;
 
-  // 🔥 MÉTODO UNIFICADO
+  final SupabaseClient _client;
+
+  /// Vista con las etiquetas del catalogo y la galeria ya resueltas.
+  static const _petsView = 'pets_detailed';
+
+  /// Listado público: solo las mascotas disponibles.
   Future<List<Pet>> getPets({
     PetFilter? filter,
     String? search,
-    String? species, // 👈 compatibilidad con tu código anterior
+    String? species,
   }) async {
     var query = _client
-        .from('pets')
+        .from(_petsView)
         .select()
         .eq('is_adopted', false);
 
-    // 🟢 Compatibilidad con species antiguo
     if (species != null && species != 'all') {
       query = query.eq('species', species);
     }
-
-    // 🟢 Filtro especie (nuevo)
     if (filter?.species != null) {
       query = query.eq('species', filter!.species!);
     }
-
-    // 🟢 Filtro género
     if (filter?.gender != null) {
       query = query.eq('gender', filter!.gender!);
     }
-
-    // 🟢 Filtro edad
     if (filter?.ageRange != null) {
       final (min, max) = filter!.ageMonthsRange;
       if (min != null) query = query.gte('age_months', min);
       if (max != null) query = query.lte('age_months', max);
     }
-
-    // 🟢 Búsqueda por nombre
     if (search != null && search.trim().isNotEmpty) {
       query = query.ilike('name', '%${search.trim()}%');
     }
 
-    final data = await query.order('created_at', ascending: false);
+    final data = await query
+        .order('created_at', ascending: false)
+        .limit(QueryLimits.catalog);
 
     return (data as List)
         .map((e) => Pet.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
-  // Obtener TODAS las mascotas del refugio actual (incluye adoptadas)
+  /// Todas las mascotas del refugio actual, adoptadas incluidas.
   Future<List<Pet>> getMyPets() async {
     final user = _client.auth.currentUser;
     if (user == null) return [];
@@ -65,10 +65,11 @@ class PetService {
     if (shelter == null) return [];
 
     final data = await _client
-        .from('pets')
+        .from(_petsView)
         .select()
         .eq('shelter_id', shelter['id'])
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        .limit(QueryLimits.catalog);
 
     return (data as List)
         .map((e) => Pet.fromJson(e as Map<String, dynamic>))
@@ -101,18 +102,22 @@ class PetService {
           'Asegúrate de que tu solicitud fue aprobada.');
     }
 
-    await _client.from('pets').insert({
-      'shelter_id':   shelter['id'],
-      'name':         name,
-      'species':      species,
-      'breed':        breed,
-      'age_months':   ageMonths,
-      'gender':       gender,
-      'description':  description,
-      'image_url':    imageUrl,
-      'extra_images': extraImages,
-      'is_adopted':   false,
-    });
+    // .select('id') para saber a qué mascota colgar la galería.
+    final created = await _client.from('pets').insert({
+      'shelter_id': shelter['id'],
+      ...Pet(
+        id: '',
+        name: name,
+        species: species,
+        breed: breed,
+        ageMonths: ageMonths,
+        gender: gender,
+        description: description,
+        imageUrl: imageUrl,
+      ).toJson(),
+    }).select('id').single();
+
+    await _setImages(created['id'] as String, extraImages);
   }
 
   // Actualizar mascota
@@ -127,19 +132,29 @@ class PetService {
     String? imageUrl,
     List<String> extraImages = const [],
   }) async {
-    await _client
-        .from('pets')
-        .update({
-          'name':         name,
-          'species':      species,
-          'breed':        breed,
-          'age_months':   ageMonths,
-          'gender':       gender,
-          'description':  description,
-          'image_url':    imageUrl,
-          'extra_images': extraImages,
-        })
-        .eq('id', petId);
+    final payload = Pet(
+      id: petId,
+      name: name,
+      species: species,
+      breed: breed,
+      ageMonths: ageMonths,
+      gender: gender,
+      description: description,
+      imageUrl: imageUrl,
+    ).toJson()
+      // updatePet no decide adopciones; eso lo hace AdoptionService.approve().
+      ..remove('is_adopted');
+
+    await _client.from('pets').update(payload).eq('id', petId);
+    await _setImages(petId, extraImages);
+  }
+
+  /// Reemplaza la galería completa de una mascota.
+  Future<void> _setImages(String petId, List<String> urls) async {
+    await _client.rpc('set_pet_images', params: {
+      'target_pet': petId,
+      'urls':       urls,
+    });
   }
 
   // Eliminar mascota
@@ -147,12 +162,13 @@ class PetService {
     await _client.from('pets').delete().eq('id', petId);
   }
 
-  /// Admin: todas las mascotas de todos los refugios (incluye adoptadas)
+  /// Admin: todas las mascotas de todos los refugios (incluye adoptadas).
   Future<List<Map<String, dynamic>>> getAllPetsAdmin() async {
     final data = await _client
         .from('pets')
-        .select('*, shelters(name)')
-        .order('created_at', ascending: false);
+        .select('*, shelters(name), pet_images(url, position)')
+        .order('created_at', ascending: false)
+        .limit(QueryLimits.adminTable);
     return List<Map<String, dynamic>>.from(data as List);
   }
 }

@@ -1,12 +1,17 @@
-// lib/presentation/screens/chat/chats_list_screen.dart
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../core/providers/role_provider.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive.dart';
+import '../../../data/services/auth_service.dart';
 import '../../../data/services/chat_service.dart';
+import '../../widgets/common.dart';
 
 class ChatsListScreen extends ConsumerStatefulWidget {
   const ChatsListScreen({super.key});
@@ -15,7 +20,7 @@ class ChatsListScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatsListScreenState extends ConsumerState<ChatsListScreen> {
-  final _chatService = ChatService();
+  late final _chatService = ChatService();
   List<Map<String, dynamic>> _chats    = [];
   bool _loading   = true;
   bool _isShelter = false;
@@ -40,7 +45,7 @@ class _ChatsListScreenState extends ConsumerState<ChatsListScreen> {
 
   @override
   void dispose() {
-    _inboxChannel?.unsubscribe();
+    _chatService.closeChannel(_inboxChannel);
     super.dispose();
   }
 
@@ -69,7 +74,7 @@ class _ChatsListScreenState extends ConsumerState<ChatsListScreen> {
     }
   }
 
-  // ── Helpers de fecha ─────────────────────────────────────────
+  // Helpers de fecha
 
   DateTime? _lastMessageDate(Map<String, dynamic> chat) {
     final msgs = (chat['messages'] as List?) ?? [];
@@ -83,7 +88,7 @@ class _ChatsListScreenState extends ConsumerState<ChatsListScreen> {
     }
   }
 
-  /// "14:30" si hoy • "Ayer" si ayer • "23 May" si este año • "23/5/24" si otro año
+  /// Hora si es hoy, "Ayer", dia y mes si es este año, o fecha corta.
   String _smartTimestamp(Map<String, dynamic> chat) {
     final dt = _lastMessageDate(chat);
     if (dt == null) return '';
@@ -107,19 +112,19 @@ class _ChatsListScreenState extends ConsumerState<ChatsListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F6F9),
+      backgroundColor: context.c.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.c.card,
         elevation: 0,
-        title: const Text(
+        title: Text(
           'Mensajes',
           style: TextStyle(
             fontWeight: FontWeight.w700,
-            color: AppTheme.textMain,
+            color: context.c.textMain,
           ),
         ),
       ),
-      body: _buildBody(),
+      body: R.constrain(_buildBody(), maxWidth: 820),
     );
   }
 
@@ -129,31 +134,11 @@ class _ChatsListScreenState extends ConsumerState<ChatsListScreen> {
     }
 
     if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.wifi_off_outlined, size: 56, color: Colors.grey),
-              const SizedBox(height: 16),
-              const Text('No se pudieron cargar los mensajes',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-                  textAlign: TextAlign.center),
-              const SizedBox(height: 8),
-              Text(_error!,
-                  style: const TextStyle(color: Colors.grey, fontSize: 12),
-                  textAlign: TextAlign.center,
-                  maxLines: 3),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(
-                onPressed: _load,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
-              ),
-            ],
-          ),
-        ),
+      return ErrorState(
+        icon: Icons.wifi_off_outlined,
+        title: 'No se pudieron cargar los mensajes',
+        message: _error,
+        onRetry: _load,
       );
     }
 
@@ -165,18 +150,18 @@ class _ChatsListScreenState extends ConsumerState<ChatsListScreen> {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: AppTheme.primary.withValues(alpha: 0.08),
+                color: context.c.primary.withValues(alpha: 0.08),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.chat_bubble_outline,
-                  size: 52, color: AppTheme.primary),
+              child: Icon(Icons.chat_bubble_outline,
+                  size: 52, color: context.c.primary),
             ),
             const SizedBox(height: 20),
-            const Text('Sin conversaciones',
+            Text('Sin conversaciones',
                 style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 18,
-                    color: AppTheme.textMain)),
+                    color: context.c.textMain)),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 40),
@@ -184,7 +169,7 @@ class _ChatsListScreenState extends ConsumerState<ChatsListScreen> {
                 _isShelter
                     ? 'Los adoptantes podrán contactarte desde la pantalla de mascotas'
                     : 'Toca "Contactar" en el perfil de una mascota para iniciar una conversación',
-                style: const TextStyle(color: AppTheme.textSub, fontSize: 14),
+                style: TextStyle(color: context.c.textSub, fontSize: 14),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -193,11 +178,11 @@ class _ChatsListScreenState extends ConsumerState<ChatsListScreen> {
       );
     }
 
-    final myId = Supabase.instance.client.auth.currentUser?.id ?? '';
+    final myId = AuthService().currentUser?.id ?? '';
 
     return RefreshIndicator(
       onRefresh: _load,
-      color: AppTheme.primary,
+      color: context.c.primary,
       child: ListView.separated(
         padding: const EdgeInsets.only(top: 8, bottom: 20),
         itemCount: _chats.length,
@@ -218,13 +203,11 @@ class _ChatsListScreenState extends ConsumerState<ChatsListScreen> {
               final s = chat['shelters'] as Map<String, dynamic>? ?? {};
               label = s['name'] as String? ?? 'Refugio';
             }
-            // Esperar a que el usuario vuelva del chat y refrescar
-            // para que los badges de no leídos se actualicen
             await context.push('/chats/chat', extra: {
               'chatId':      chat['id'] as String,
               'shelterName': label,
             });
-            if (mounted) _load();
+            if (mounted) unawaited(_load());
           },
         ),
       ),
@@ -232,7 +215,7 @@ class _ChatsListScreenState extends ConsumerState<ChatsListScreen> {
   }
 }
 
-// ── Tile individual de chat ───────────────────────────────────────
+// Tile individual de chat
 class _ChatTile extends StatelessWidget {
   final Map<String, dynamic> chat;
   final String    myId;
@@ -284,7 +267,7 @@ class _ChatTile extends StatelessWidget {
     }
 
     return Material(
-      color: hasUnread ? const Color(0xFFFFF8F5) : Colors.white,
+      color: hasUnread ? context.c.primarySoft : Colors.white,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -294,13 +277,13 @@ class _ChatTile extends StatelessWidget {
               // Avatar
               CircleAvatar(
                 radius: 28,
-                backgroundColor: AppTheme.primary.withValues(alpha: 0.12),
+                backgroundColor: context.c.primary.withValues(alpha: 0.12),
                 backgroundImage:
                     avatarUrl != null ? NetworkImage(avatarUrl) : null,
                 child: avatarUrl == null
                     ? Icon(
                         isShelter ? Icons.person : Icons.pets,
-                        color: AppTheme.primary,
+                        color: context.c.primary,
                         size: 26,
                       )
                     : null,
@@ -319,7 +302,7 @@ class _ChatTile extends StatelessWidget {
                         fontWeight:
                             hasUnread ? FontWeight.w700 : FontWeight.w600,
                         fontSize: 15,
-                        color: AppTheme.textMain,
+                        color: context.c.textMain,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -334,8 +317,8 @@ class _ChatTile extends StatelessWidget {
                                 : Icons.done_rounded,
                             size: 14,
                             color: lastIsRead
-                                ? AppTheme.primary
-                                : Colors.grey.shade400,
+                                ? context.c.primary
+                                : context.c.textSub,
                           ),
                           const SizedBox(width: 4),
                         ],
@@ -348,8 +331,8 @@ class _ChatTile extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: hasUnread
-                                  ? AppTheme.textMain
-                                  : AppTheme.textSub,
+                                  ? context.c.textMain
+                                  : context.c.textSub,
                               fontSize: 13,
                               fontWeight: hasUnread
                                   ? FontWeight.w600
@@ -374,7 +357,7 @@ class _ChatTile extends StatelessWidget {
                     timestamp,
                     style: TextStyle(
                       fontSize: 11,
-                      color: hasUnread ? AppTheme.primary : AppTheme.textSub,
+                      color: hasUnread ? context.c.primary : context.c.textSub,
                       fontWeight:
                           hasUnread ? FontWeight.w700 : FontWeight.normal,
                     ),
@@ -386,7 +369,7 @@ class _ChatTile extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: AppTheme.primary,
+                        color: context.c.primary,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(

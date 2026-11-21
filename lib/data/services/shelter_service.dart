@@ -1,34 +1,45 @@
 import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../models/shelter.dart';
+
+import '../../core/config/query_limits.dart';
 import '../models/pet.dart';
+import '../models/shelter.dart';
+import 'storage_service.dart';
 
 class ShelterService {
-  final _client = Supabase.instance.client;
+  ShelterService({SupabaseClient? client, StorageService? storage})
+      : _client  = client ?? Supabase.instance.client,
+        _storage = storage ?? StorageService(client: client);
+
+  final SupabaseClient _client;
+  final StorageService _storage;
 
   /// Lista de refugios sin conteo de mascotas (uso general/mapa)
   Future<List<Shelter>> getShelters() async {
     final data = await _client
         .from('shelters')
         .select()
-        .order('name');
+        .order('name')
+        .limit(QueryLimits.catalog);
     return (data as List)
         .map((e) => Shelter.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
-  /// Lista de refugios con conteo de mascotas disponibles
+  /// Lista de refugios con el numero de mascotas disponibles.
   Future<List<Shelter>> getSheltersWithPetCount() async {
     final data = await _client
         .from('shelters')
         .select('*, pets(count)')
-        .order('name');
+        .order('name')
+        .limit(QueryLimits.catalog);
     return (data as List)
         .map((e) => Shelter.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
-  /// Refugio del usuario autenticado actual
+  /// Refugio del usuario autenticado.
   Future<Shelter?> getMyShelter() async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return null;
@@ -43,7 +54,7 @@ class ShelterService {
     return Shelter.fromJson(data);
   }
 
-  /// Actualiza los datos del refugio del usuario actual
+  /// Actualiza los datos del refugio del usuario.
   Future<void> updateShelter({
     required String shelterId,
     String? name,
@@ -64,15 +75,8 @@ class ShelterService {
     if (email != null) updates['email'] = email;
     if (imageUrl != null) updates['image_url'] = imageUrl;
     if (qrUrl != null) updates['qr_url'] = qrUrl;
-    // Soportar ambas convenciones: lat/lng (schema) y latitude/longitude
-    if (latitude != null) {
-      updates['lat']  = latitude;
-      updates['latitude'] = latitude;
-    }
-    if (longitude != null) {
-      updates['lng']  = longitude;
-      updates['longitude'] = longitude;
-    }
+    if (latitude != null) updates['latitude'] = latitude;
+    if (longitude != null) updates['longitude'] = longitude;
 
     if (updates.isEmpty) return;
 
@@ -82,40 +86,25 @@ class ShelterService {
         .eq('id', shelterId);
   }
 
-  /// Sube imagen del refugio al storage y devuelve la URL pública
+  /// Sube la foto del refugio y devuelve su URL publica.
   Future<String> uploadShelterImage(
-      String shelterId, Uint8List bytes, String ext) async {
-    final path = 'shelters/$shelterId/cover.$ext';
-    await _client.storage.from('pet-images').uploadBinary(
-          path,
-          bytes,
-          fileOptions: FileOptions(
-              contentType: 'image/$ext', upsert: true),
-        );
-    return _client.storage.from('pet-images').getPublicUrl(path);
-  }
+          String shelterId, Uint8List bytes, String ext) =>
+      _storage.uploadShelterCover(shelterId, bytes, ext);
 
-  /// Sube imagen QR al storage y devuelve la URL pública
+  /// Sube el QR del refugio y devuelve su URL publica.
   Future<String> uploadQrImage(
-      String shelterId, Uint8List bytes, String ext) async {
-    final path = 'shelters/$shelterId/qr.$ext';
-    await _client.storage.from('pet-images').uploadBinary(
-          path,
-          bytes,
-          fileOptions: FileOptions(
-              contentType: 'image/$ext', upsert: true),
-        );
-    return _client.storage.from('pet-images').getPublicUrl(path);
-  }
+          String shelterId, Uint8List bytes, String ext) =>
+      _storage.uploadShelterQr(shelterId, bytes, ext);
 
-  /// Mascotas disponibles (no adoptadas) de un refugio específico
+  /// Mascotas disponibles (no adoptadas) de un refugio específico.
   Future<List<Pet>> getPetsByShelter(String shelterId) async {
     final data = await _client
-        .from('pets')
+        .from('pets_detailed')
         .select()
         .eq('shelter_id', shelterId)
         .eq('is_adopted', false)
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        .limit(QueryLimits.catalog);
     return (data as List)
         .map((e) => Pet.fromJson(e as Map<String, dynamic>))
         .toList();

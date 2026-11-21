@@ -1,5 +1,5 @@
-// lib/presentation/screens/pets/pet_qr_screen.dart
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -10,8 +10,11 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/theme/app_theme.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/pet_labels.dart';
 import '../../../data/models/pet.dart';
+import '../../widgets/common.dart';
 
 class PetQrScreen extends StatefulWidget {
   final Pet pet;
@@ -31,50 +34,13 @@ class _PetQrScreenState extends State<PetQrScreen> {
 
   final GlobalKey _qrRepaintKey = GlobalKey();
 
-  // ── Campos a omitir en el PDF / texto ────────────────────────
-  static const Set<String> _petSkip = {
-    'id', 'shelter_id', 'image_url', 'extra_images',
-    'created_at', 'updated_at', 'qr_url',
-  };
-  static const Set<String> _shelterSkip = {
-    'id', 'user_id', 'image_url', 'lat', 'lng',
-    'latitude', 'longitude', 'created_at', 'updated_at',
-  };
-  static const Map<String, String> _petLabels = {
-    'name':         'Nombre',
-    'species':      'Especie',
-    'breed':        'Raza',
-    'gender':       'Género',
-    'age_months':   'Edad',
-    'is_adopted':   'Estado',
-    'color':        'Color',
-    'size':         'Tamaño',
-    'weight_kg':    'Peso (kg)',
-    'vaccinated':   'Vacunado',
-    'dewormed':     'Desparasitado',
-    'sterilized':   'Esterilizado',
-    'microchip':    'Microchip',
-    'personality':  'Personalidad',
-    'health_notes': 'Notas de salud',
-    'good_with_kids':  'Con niños',
-    'good_with_dogs':  'Con perros',
-    'good_with_cats':  'Con gatos',
-  };
-  static const Map<String, String> _shelterLabels = {
-    'name':        'Refugio',
-    'description': 'Descripción',
-    'address':     'Dirección',
-    'phone':       'Teléfono',
-    'email':       'Correo',
-  };
-
   @override
   void initState() {
     super.initState();
     _loadAll();
   }
 
-  // ── Carga SELECT * desde Supabase ─────────────────────────────
+  // Carga SELECT * desde Supabase
   Future<void> _loadAll() async {
     setState(() { _loading = true; _error = null; });
     try {
@@ -106,15 +72,13 @@ class _PetQrScreenState extends State<PetQrScreen> {
     }
   }
 
-  // ── Texto completo que va dentro del QR ──────────────────────
-  // Al escanear, el celular muestra todo el texto con los datos del animal.
   String get _qrData {
     final pet     = _rawPet     ?? {};
     final shelter = _rawShelter ?? {};
     final buf     = StringBuffer();
 
     // Encabezado
-    buf.writeln('ADOPTAPET - FICHA DE MASCOTA');
+    buf.writeln('ADOPET - FICHA DE MASCOTA');
     buf.writeln('============================');
 
     // Datos del animal
@@ -124,10 +88,10 @@ class _PetQrScreenState extends State<PetQrScreen> {
     }
 
     add('Nombre',  pet['name']);
-    add('Especie', pet['species'],    formatted: _speciesLabel(pet['species']));
+    add('Especie', pet['species'],    formatted: PetLabels.species(pet['species']));
     add('Raza',    pet['breed']);
-    add('Genero',  pet['gender'],     formatted: _genderLabel(pet['gender']));
-    add('Edad',    pet['age_months'], formatted: pet['age_months'] != null ? _ageLabel(pet['age_months']) : null);
+    add('Genero',  pet['gender'],     formatted: PetLabels.gender(pet['gender']));
+    add('Edad',    pet['age_months'], formatted: pet['age_months'] != null ? PetLabels.age(pet['age_months']) : null);
     add('Estado',  pet['is_adopted'] == true ? 'Ya fue adoptado' : 'Disponible para adopcion');
     add('Color',   pet['color']);
     add('Tamano',  pet['size']);
@@ -169,7 +133,7 @@ class _PetQrScreenState extends State<PetQrScreen> {
     }
 
     buf.writeln();
-    buf.write('AdoptaPet Bolivia');
+    buf.write('AdoPet Bolivia');
     return buf.toString().trim();
   }
 
@@ -180,33 +144,7 @@ class _PetQrScreenState extends State<PetQrScreen> {
     if (v == false) buf.writeln('$label: No');
   }
 
-  // ── Helpers ───────────────────────────────────────────────────
-  String _speciesLabel(dynamic v) {
-    final s = v?.toString() ?? '';
-    return s == 'dog' ? 'Perro' : s == 'cat' ? 'Gato' : s;
-  }
-  String _genderLabel(dynamic v) {
-    final s = v?.toString() ?? '';
-    return s == 'male' ? 'Macho' : s == 'female' ? 'Hembra' : s;
-  }
-  String _ageLabel(dynamic v) {
-    final m = v is int ? v : int.tryParse(v?.toString() ?? '');
-    if (m == null) return 'Desconocida';
-    if (m < 12)   return '$m ${m == 1 ? "mes" : "meses"}';
-    final y = m ~/ 12;
-    return '$y ${y == 1 ? "año" : "años"}';
-  }
-  String _fmtVal(String key, dynamic val) {
-    if (val == null) return '';
-    if (key == 'species')    return _speciesLabel(val);
-    if (key == 'gender')     return _genderLabel(val);
-    if (key == 'age_months') return _ageLabel(val);
-    if (key == 'is_adopted') return val == true ? 'Ya fue adoptado' : 'Disponible para adopción';
-    if (val is bool)         return val ? 'Sí' : 'No';
-    return val.toString();
-  }
-
-  // ── Generar PDF ────────────────────────────────────────────────
+  // Generar PDF
   Future<void> _generatePdf() async {
     setState(() => _generatingPdf = true);
     try {
@@ -220,7 +158,9 @@ class _PetQrScreenState extends State<PetQrScreen> {
           final bd  = await img.toByteData(format: ui.ImageByteFormat.png);
           qrBytes   = bd?.buffer.asUint8List();
         }
-      } catch (_) {}
+      } on Exception catch (_) {
+        qrBytes = null;
+      }
 
       // Foto del animal
       Uint8List? petImageBytes;
@@ -229,7 +169,10 @@ class _PetQrScreenState extends State<PetQrScreen> {
         try {
           final resp = await http.get(Uri.parse(imageUrl));
           if (resp.statusCode == 200) petImageBytes = resp.bodyBytes;
-        } catch (_) {}
+        } on Exception catch (_) {
+          // Misma idea: sin foto el PDF se imprime igual.
+          petImageBytes = null;
+        }
       }
 
       final pet     = _rawPet ?? {};
@@ -238,9 +181,9 @@ class _PetQrScreenState extends State<PetQrScreen> {
       final petName   = pet['name']?.toString() ?? widget.pet.name;
       final petDesc   = pet['description']?.toString() ?? '';
       final isAdopted = pet['is_adopted'] == true;
-      final species   = _speciesLabel(pet['species']);
-      final gender    = pet['gender'] != null ? _genderLabel(pet['gender']) : null;
-      final age       = pet['age_months'] != null ? _ageLabel(pet['age_months']) : null;
+      final species   = PetLabels.species(pet['species']);
+      final gender    = pet['gender'] != null ? PetLabels.gender(pet['gender']) : null;
+      final age       = pet['age_months'] != null ? PetLabels.age(pet['age_months']) : null;
 
       // Filas del animal
       const petOrder = [
@@ -249,39 +192,39 @@ class _PetQrScreenState extends State<PetQrScreen> {
         'sterilized', 'microchip', 'good_with_kids', 'good_with_dogs',
         'good_with_cats', 'personality', 'health_notes',
       ];
-      final petRows = <_Row>[];
+      final petRows = <LabeledValue>[];
       for (final k in petOrder) {
         final v = pet[k];
         if (v == null || v.toString().isEmpty) continue;
-        petRows.add(_Row(_petLabels[k] ?? k, _fmtVal(k, v)));
+        petRows.add(LabeledValue(PetLabels.pet[k] ?? k, PetLabels.value(k, v)));
       }
       for (final e in pet.entries) {
-        if (_petSkip.contains(e.key)) continue;
+        if (PetLabels.petSkip.contains(e.key)) continue;
         if (petOrder.contains(e.key) || e.key == 'name' || e.key == 'description') continue;
         if (e.value == null || e.value.toString().isEmpty) continue;
-        petRows.add(_Row(_petLabels[e.key] ?? e.key, _fmtVal(e.key, e.value)));
+        petRows.add(LabeledValue(PetLabels.pet[e.key] ?? e.key, PetLabels.value(e.key, e.value)));
       }
 
       // Filas del refugio
       final shelterName  = shelter['name']?.toString();
       final shelterDesc  = shelter['description']?.toString() ?? '';
       final shelterOrder = ['address', 'phone', 'email'];
-      final shelterRows  = <_Row>[];
+      final shelterRows  = <LabeledValue>[];
       for (final k in shelterOrder) {
         final v = shelter[k];
         if (v == null || v.toString().isEmpty) continue;
-        shelterRows.add(_Row(_shelterLabels[k] ?? k, v.toString()));
+        shelterRows.add(LabeledValue(PetLabels.shelter[k] ?? k, v.toString()));
       }
       for (final e in shelter.entries) {
-        if (_shelterSkip.contains(e.key)) continue;
+        if (PetLabels.shelterSkip.contains(e.key)) continue;
         if ({'name','description','address','phone','email'}.contains(e.key)) continue;
         if (e.value == null || e.value.toString().isEmpty) continue;
-        shelterRows.add(_Row(e.key, e.value.toString()));
+        shelterRows.add(LabeledValue(e.key, e.value.toString()));
       }
 
-      // ── Construcción del PDF ───────────────────────────────────
+      // Construcción del PDF
       final doc    = pw.Document(
-          title: 'Ficha de $petName', author: 'AdoptaPet Bolivia');
+          title: 'Ficha de $petName', author: 'AdoPet Bolivia');
       final fontR  = pw.Font.helvetica();
       final fontB  = pw.Font.helveticaBold();
 
@@ -472,7 +415,7 @@ class _PetQrScreenState extends State<PetQrScreen> {
             pw.SizedBox(height: 4),
             pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
-                pw.Text('AdoptaPet Bolivia · Cochabamba', style: ts(8, color: grey)),
+                pw.Text('AdoPet Bolivia · Cochabamba', style: ts(8, color: grey)),
                 pw.Text(
                   DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now()),
                   style: ts(8, color: grey),
@@ -499,9 +442,9 @@ class _PetQrScreenState extends State<PetQrScreen> {
 
   static pw.Widget _chip(pw.Font font, String label) => pw.Container(
         padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: pw.BoxDecoration(
+        decoration: const pw.BoxDecoration(
           color: PdfColors.white,
-          borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+          borderRadius: pw.BorderRadius.all(pw.Radius.circular(6)),
         ),
         child: pw.Text(label,
             style: pw.TextStyle(font: font, fontSize: 9, color: PdfColors.black)),
@@ -529,16 +472,16 @@ class _PetQrScreenState extends State<PetQrScreen> {
     );
   }
 
-  // ── Build ─────────────────────────────────────────────────────
+  // Build
   @override
   Widget build(BuildContext context) {
     final petName = _rawPet?['name']?.toString() ?? widget.pet.name;
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
+      backgroundColor: context.c.surface,
       appBar: AppBar(
         title: Text('QR · $petName'),
-        backgroundColor: AppTheme.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: context.c.bg,
+        foregroundColor: context.c.textMain,
         actions: [
           if (!_loading && _error == null)
             IconButton(
@@ -554,14 +497,14 @@ class _PetQrScreenState extends State<PetQrScreen> {
         ],
       ),
       body: _loading
-          ? const Center(
+          ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  CircularProgressIndicator(color: AppTheme.primary),
-                  SizedBox(height: 16),
+                  CircularProgressIndicator(color: context.c.primary),
+                  const SizedBox(height: 16),
                   Text('Cargando datos desde Supabase...',
-                      style: TextStyle(color: AppTheme.textSub)),
+                      style: TextStyle(color: context.c.textSub)),
                 ],
               ),
             )
@@ -571,29 +514,11 @@ class _PetQrScreenState extends State<PetQrScreen> {
     );
   }
 
-  Widget _buildError() => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.cloud_off, size: 56, color: Colors.red),
-              const SizedBox(height: 16),
-              const Text('No se pudieron cargar los datos',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 8),
-              Text(_error!,
-                  style: const TextStyle(color: Colors.grey, fontSize: 12),
-                  textAlign: TextAlign.center, maxLines: 4),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: _loadAll,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
-              ),
-            ],
-          ),
-        ),
+  Widget _buildError() => ErrorState(
+        icon: Icons.cloud_off,
+        title: 'No se pudieron cargar los datos',
+        message: _error,
+        onRetry: _loadAll,
       );
 
   Widget _buildContent(String petName) {
@@ -602,9 +527,9 @@ class _PetQrScreenState extends State<PetQrScreen> {
 
     final imageUrl  = pet['image_url']?.toString() ?? widget.pet.imageUrl;
     final isAdopted = pet['is_adopted'] == true;
-    final species   = _speciesLabel(pet['species']);
-    final gender    = pet['gender'] != null ? _genderLabel(pet['gender']) : null;
-    final age       = pet['age_months'] != null ? _ageLabel(pet['age_months']) : null;
+    final species   = PetLabels.species(pet['species']);
+    final gender    = pet['gender'] != null ? PetLabels.gender(pet['gender']) : null;
+    final age       = pet['age_months'] != null ? PetLabels.age(pet['age_months']) : null;
 
     return Center(
       child: ConstrainedBox(
@@ -613,14 +538,14 @@ class _PetQrScreenState extends State<PetQrScreen> {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              // ── Tarjeta con QR ─────────────────────────────────
+              // Tarjeta con QR
               Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.10),
+                      color: context.c.shadow,
                       blurRadius: 18,
                       offset: const Offset(0, 6),
                     ),
@@ -632,7 +557,7 @@ class _PetQrScreenState extends State<PetQrScreen> {
                   children: [
                     // Cabecera naranja
                     Container(
-                      color: AppTheme.primary,
+                      color: context.c.primary,
                       padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
                       child: Row(
                         children: [
@@ -658,8 +583,8 @@ class _PetQrScreenState extends State<PetQrScreen> {
                                     width: 8, height: 8,
                                     decoration: BoxDecoration(
                                       color: isAdopted
-                                          ? Colors.orange.shade200
-                                          : const Color(0xFF6FCF97),
+                                          ? context.c.primary
+                                          : context.c.success,
                                       shape: BoxShape.circle,
                                     ),
                                   ),
@@ -686,14 +611,14 @@ class _PetQrScreenState extends State<PetQrScreen> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.qr_code_scanner_outlined,
-                              color: AppTheme.primary, size: 18),
+                          Icon(Icons.qr_code_scanner_outlined,
+                              color: context.c.primary, size: 18),
                           const SizedBox(width: 10),
                           Expanded(
                             child: RichText(
-                              text: const TextSpan(
-                                style: TextStyle(fontSize: 13, color: AppTheme.textMain),
-                                children: [
+                              text: TextSpan(
+                                style: TextStyle(fontSize: 13, color: context.c.textMain),
+                                children: const [
                                   TextSpan(
                                     text: 'Escanea con cualquier cámara ',
                                     style: TextStyle(fontWeight: FontWeight.w600),
@@ -720,11 +645,11 @@ class _PetQrScreenState extends State<PetQrScreen> {
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                                color: AppTheme.primary.withValues(alpha: 0.25),
+                                color: context.c.primary.withValues(alpha: 0.25),
                                 width: 2),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.06),
+                                color: context.c.shadow,
                                 blurRadius: 10,
                                 offset: const Offset(0, 4),
                               ),
@@ -739,12 +664,12 @@ class _PetQrScreenState extends State<PetQrScreen> {
                               size: 220,
                               errorCorrectionLevel: QrErrorCorrectLevel.L,
                               backgroundColor: Colors.white,
-                              eyeStyle: const QrEyeStyle(
+                              eyeStyle: QrEyeStyle(
                                   eyeShape: QrEyeShape.square,
-                                  color: Color(0xFF1A1A1A)),
-                              dataModuleStyle: const QrDataModuleStyle(
+                                  color: context.c.ink),
+                              dataModuleStyle: QrDataModuleStyle(
                                   dataModuleShape: QrDataModuleShape.square,
-                                  color: Color(0xFF1A1A1A)),
+                                  color: context.c.ink),
                             ),
                           ),
                         ),
@@ -760,22 +685,22 @@ class _PetQrScreenState extends State<PetQrScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF5F5F5),
+                            color: context.c.surface,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppTheme.border),
+                            border: Border.all(color: context.c.border),
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(Icons.text_snippet_outlined,
-                                  size: 16, color: AppTheme.textSub),
+                              Icon(Icons.text_snippet_outlined,
+                                  size: 16, color: context.c.textSub),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   _qrData,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
-                                    color: AppTheme.textSub,
+                                    color: context.c.textSub,
                                     fontFamily: 'monospace',
                                     height: 1.5,
                                   ),
@@ -784,8 +709,8 @@ class _PetQrScreenState extends State<PetQrScreen> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              const Icon(Icons.copy_outlined,
-                                  size: 15, color: AppTheme.textSub),
+                              Icon(Icons.copy_outlined,
+                                  size: 15, color: context.c.textSub),
                             ],
                           ),
                         ),
@@ -801,15 +726,15 @@ class _PetQrScreenState extends State<PetQrScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(children: [
+                            Row(children: [
                               Icon(Icons.home_work_outlined,
-                                  size: 16, color: AppTheme.primary),
-                              SizedBox(width: 8),
+                                  size: 16, color: context.c.primary),
+                              const SizedBox(width: 8),
                               Text('Refugio actual',
                                   style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13,
-                                      color: AppTheme.textMain)),
+                                      color: context.c.textMain)),
                             ]),
                             const SizedBox(height: 10),
                             if (shelter['name'] != null)
@@ -842,12 +767,12 @@ class _PetQrScreenState extends State<PetQrScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white))
                       : const Icon(Icons.picture_as_pdf_outlined),
-                  label: Text(_generatingPdf ? 'Generando PDF...' : 'Generar / Imprimir PDF'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                  label: Text(
+                    _generatingPdf
+                        ? 'Generando PDF...'
+                        : 'Generar / Imprimir PDF',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
@@ -856,18 +781,11 @@ class _PetQrScreenState extends State<PetQrScreen> {
               // Botón copiar texto
               SizedBox(
                 width: double.infinity,
-                height: 46,
+                height: 52,
                 child: OutlinedButton.icon(
                   onPressed: _copyText,
                   icon: const Icon(Icons.copy_outlined, size: 18),
                   label: const Text('Copiar texto completo'),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(
-                        color: AppTheme.primary.withValues(alpha: 0.4)),
-                    foregroundColor: AppTheme.primary,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
                 ),
               ),
 
@@ -875,22 +793,22 @@ class _PetQrScreenState extends State<PetQrScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppTheme.primary.withValues(alpha: 0.06),
+                  color: context.c.primary.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                      color: AppTheme.primary.withValues(alpha: 0.15)),
+                      color: context.c.primary.withValues(alpha: 0.15)),
                 ),
-                child: const Row(
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline, color: AppTheme.primary, size: 18),
-                    SizedBox(width: 10),
+                    Icon(Icons.info_outline, color: context.c.primary, size: 18),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Al escanear con la cámara del celular aparece directamente '
                         'el texto con todos los datos: nombre, especie, edad, '
                         'descripción, dirección y teléfono del refugio.',
-                        style: TextStyle(fontSize: 12, color: AppTheme.textMain),
+                        style: TextStyle(fontSize: 12, color: context.c.textMain),
                       ),
                     ),
                   ],
@@ -905,13 +823,6 @@ class _PetQrScreenState extends State<PetQrScreen> {
   }
 }
 
-// ── Modelo interno ────────────────────────────────────────────────
-class _Row {
-  final String label, value;
-  const _Row(this.label, this.value);
-}
-
-// ── Widgets ───────────────────────────────────────────────────────
 class _PetAvatar extends StatelessWidget {
   final String? imageUrl;
   final double  size;
@@ -964,11 +875,11 @@ class _ShelterRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 15, color: AppTheme.textSub),
+            Icon(icon, size: 15, color: context.c.textSub),
             const SizedBox(width: 8),
             Expanded(
               child: Text(text,
-                  style: const TextStyle(fontSize: 13, color: AppTheme.textMain)),
+                  style: TextStyle(fontSize: 13, color: context.c.textMain)),
             ),
           ],
         ),

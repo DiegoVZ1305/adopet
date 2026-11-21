@@ -1,5 +1,3 @@
-// lib/data/models/adoption_request.dart
-
 class AdoptionRequest {
   final String id;
   final String userId;
@@ -69,9 +67,10 @@ class AdoptionRequest {
   bool get isApproved => status == 'approved';
   bool get isRejected => status == 'rejected';
 
-  String get speciesEmoji => switch (petSpecies) {
-        'dog' => '🐶',
-        'cat' => '🐱',
-        _     => '🐾',
-      };
+  @override
+  bool operator ==(Object other) =>
+      other is AdoptionRequest && other.id == id && other.status == status;
+
+  @override
+  int get hashCode => Object.hash(id, status);
 }

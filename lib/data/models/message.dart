@@ -32,4 +32,11 @@ class Message {
         isRead:    isRead ?? this.isRead,
         createdAt: createdAt,
       );
+
+  @override
+  bool operator ==(Object other) =>
+      other is Message && other.id == id && other.isRead == isRead;
+
+  @override
+  int get hashCode => Object.hash(id, isRead);
 }

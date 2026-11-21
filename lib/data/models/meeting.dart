@@ -1,5 +1,3 @@
-// lib/data/models/meeting.dart
-
 class Meeting {
   final String id;
   final String userId;
@@ -69,4 +67,11 @@ class Meeting {
   bool get isPending   => status == 'pending';
   bool get isConfirmed => status == 'confirmed';
   bool get isCancelled => status == 'cancelled' || status == 'rejected';
+
+  @override
+  bool operator ==(Object other) =>
+      other is Meeting && other.id == id && other.status == status;
+
+  @override
+  int get hashCode => Object.hash(id, status);
 }

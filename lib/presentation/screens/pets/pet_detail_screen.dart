@@ -1,22 +1,28 @@
-// lib/presentation/screens/pets/pet_detail_screen.dart
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/pet_labels.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../data/models/pet.dart';
+import '../../../data/services/adoption_service.dart';
+import '../../../data/services/auth_service.dart';
 import '../../../data/services/chat_service.dart';
 import '../../../data/services/meeting_service.dart';
-import '../../../data/services/adoption_service.dart';
+import '../../widgets/action_buttons.dart';
 
 class PetDetailScreen extends StatelessWidget {
   final Pet pet;
   const PetDetailScreen({super.key, required this.pet});
 
-  // ── Galería de imágenes ────────────────────────────────────────
+  // Galería de imágenes
   Widget _gallery() => _PetGallery(images: pet.allImages);
 
-  // ── Info + botones (reutilizable en ambos layouts) ─────────────
+  // Info + botones (reutilizable en ambos layouts)
   Widget _info(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -30,14 +36,14 @@ class PetDetailScreen extends StatelessWidget {
                     style: const TextStyle(
                         fontSize: 28, fontWeight: FontWeight.bold)),
               ),
-              Text(pet.speciesEmoji,
-                  style: const TextStyle(fontSize: 32)),
+              Icon(PetLabels.speciesIcon(pet.species),
+                  size: 28, color: context.c.primary),
             ],
           ),
           if (pet.breed != null && pet.breed!.isNotEmpty)
             Text(pet.breed!,
                 style:
-                    const TextStyle(color: Colors.grey, fontSize: 16)),
+                    TextStyle(color: context.c.textSub, fontSize: 16)),
           const SizedBox(height: 16),
           Wrap(
             spacing: 8, runSpacing: 8,
@@ -46,7 +52,7 @@ class PetDetailScreen extends StatelessWidget {
               if (pet.gender != null)
                 _InfoChip(
                   pet.gender == 'male' ? Icons.male : Icons.female,
-                  pet.gender == 'male' ? 'Macho' : 'Hembra',
+                  PetLabels.gender(pet.gender),
                 ),
             ],
           ),
@@ -57,19 +63,19 @@ class PetDetailScreen extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: const Color(0xFFE8F5E9),
+                color: context.c.surface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFF2D6A4F)),
+                border: Border.all(color: context.c.success),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.favorite, color: Color(0xFF2D6A4F), size: 20),
-                  SizedBox(width: 10),
+                  Icon(Icons.favorite, color: context.c.success, size: 20),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      '¡Esta mascota ya fue adoptada! 🎉\nSigue explorando para encontrar tu compañero ideal.',
+                      '¡Esta mascota ya fue adoptada!\nSigue explorando para encontrar tu compañero ideal.',
                       style: TextStyle(
-                        color: Color(0xFF2D6A4F),
+                        color: context.c.success,
                         fontSize: 13,
                         height: 1.4,
                       ),
@@ -86,65 +92,47 @@ class PetDetailScreen extends StatelessWidget {
                     fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             Text(pet.description!,
-                style: const TextStyle(
-                    color: Colors.grey, fontSize: 15, height: 1.6)),
+                style: TextStyle(
+                    color: context.c.textSub, fontSize: 15, height: 1.6)),
             const SizedBox(height: 32),
           ],
           // Botón principal — deshabilitado si ya está adoptado
-          ElevatedButton.icon(
-            onPressed: pet.isAdopted ? null : () => _requestAdoption(context),
-            icon: Icon(pet.isAdopted ? Icons.check_circle : Icons.favorite),
-            label: Text(pet.isAdopted ? 'Ya adoptado' : 'Solicitar adopción'),
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(double.infinity, 52),
-              backgroundColor:
-                  pet.isAdopted ? Colors.grey.shade300 : const Color(0xFFFF6B35),
-              foregroundColor:
-                  pet.isAdopted ? Colors.grey.shade600 : Colors.white,
-              disabledBackgroundColor: Colors.grey.shade300,
-              disabledForegroundColor: Colors.grey.shade600,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: pet.isAdopted ? null : () => _requestAdoption(context),
+              icon: Icon(
+                  pet.isAdopted ? Icons.check_circle : Icons.favorite,
+                  size: 20),
+              label: Text(pet.isAdopted ? 'Ya adoptado' : 'Solicitar adopción'),
             ),
           ),
           const SizedBox(height: 10),
           // Botones secundarios — visita y chat solo disponibles si no está adoptado
-          Row(
+          ActionButtons(
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed:
-                      pet.isAdopted ? null : () => _scheduleMeeting(context),
-                  icon: const Icon(Icons.event_outlined, size: 18),
-                  label: const Text('Agendar visita'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 46),
-                    side: BorderSide(
-                        color: pet.isAdopted
-                            ? Colors.grey.shade300
-                            : const Color(0xFFFF6B35)),
-                    foregroundColor: pet.isAdopted
-                        ? Colors.grey.shade400
-                        : const Color(0xFFFF6B35),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                  ),
+              OutlinedButton.icon(
+                onPressed:
+                    pet.isAdopted ? null : () => _scheduleMeeting(context),
+                icon: const Icon(Icons.event_outlined, size: 18),
+                label: const Text('Agendar visita',
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(
+                      color: pet.isAdopted
+                          ? context.c.border
+                          : context.c.primary),
+                  foregroundColor: pet.isAdopted
+                      ? context.c.textSub
+                      : context.c.primaryDeep,
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _openChat(context),
-                  icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                  label: const Text('Contactar'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 46),
-                    side: BorderSide(color: Colors.grey.shade400),
-                    foregroundColor: Colors.grey.shade700,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                  ),
-                ),
+              OutlinedButton.icon(
+                onPressed: () => _openChat(context),
+                icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                label: const Text('Contactar',
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ],
           ),
@@ -158,12 +146,12 @@ class PetDetailScreen extends StatelessWidget {
     final isWide = R.isWide(context);
 
     if (isWide) {
-      // ── Desktop / Tablet: imagen izquierda + detalle derecha ──
+      // Desktop / Tablet: imagen izquierda + detalle derecha
       return Scaffold(
         appBar: AppBar(
           title: Text(pet.name),
-          backgroundColor: const Color(0xFFFF6B35),
-          foregroundColor: Colors.white,
+          backgroundColor: context.c.card,
+          foregroundColor: context.c.textMain,
           actions: [
             IconButton(
               icon: const Icon(Icons.qr_code_rounded),
@@ -203,15 +191,15 @@ class PetDetailScreen extends StatelessWidget {
       );
     }
 
-    // ── Móvil: SliverAppBar con imagen expandida ───────────────
+    // Móvil: SliverAppBar con imagen expandida
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
             expandedHeight: 320,
             pinned: true,
-            backgroundColor: const Color(0xFFFF6B35),
-            foregroundColor: Colors.white,
+            backgroundColor: context.c.primary,
+            foregroundColor: context.c.onAccent,
             actions: [
               IconButton(
                 icon: const Icon(Icons.qr_code_rounded),
@@ -234,7 +222,7 @@ class PetDetailScreen extends StatelessWidget {
       );
       return;
     }
-    final user = Supabase.instance.client.auth.currentUser;
+    final user = AuthService().currentUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Debes iniciar sesión para solicitar adopción.')),
@@ -245,6 +233,7 @@ class PetDetailScreen extends StatelessWidget {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 620),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -259,7 +248,7 @@ class PetDetailScreen extends StatelessWidget {
       );
       return;
     }
-    final user = Supabase.instance.client.auth.currentUser;
+    final user = AuthService().currentUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Debes iniciar sesión para agendar una visita.')),
@@ -270,6 +259,7 @@ class PetDetailScreen extends StatelessWidget {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 620),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -287,7 +277,7 @@ class PetDetailScreen extends StatelessWidget {
       return;
     }
 
-    final user = Supabase.instance.client.auth.currentUser;
+    final user = AuthService().currentUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -313,10 +303,10 @@ class PetDetailScreen extends StatelessWidget {
       final chatId       = results[1] as String;
 
       if (context.mounted) {
-        context.push('/chats/chat', extra: {
+        unawaited(context.push('/chats/chat', extra: {
           'chatId': chatId,
           'shelterName': shelterName,
-        });
+        }));
       }
     } catch (e) {
       if (context.mounted) {
@@ -328,7 +318,7 @@ class PetDetailScreen extends StatelessWidget {
   }
 }
 
-// ── Bottom sheet para solicitar adopción ──────────────────────
+// Bottom sheet para solicitar adopción
 class _AdoptionSheet extends StatefulWidget {
   final Pet pet;
   const _AdoptionSheet({required this.pet});
@@ -396,20 +386,31 @@ class _AdoptionSheetState extends State<_AdoptionSheet> {
             width: 40, height: 4,
             margin: const EdgeInsets.only(bottom: 20),
             decoration: BoxDecoration(
-              color: Colors.grey.shade300,
+              color: context.c.border,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
         ),
 
-        Text(
-          'Adoptar a ${widget.pet.name} ${widget.pet.speciesEmoji}',
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(PetLabels.speciesIcon(widget.pet.species),
+                size: 19, color: context.c.primary),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Adoptar a ${widget.pet.name}',
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'El refugio revisará tu solicitud y te dará una respuesta.',
-          style: TextStyle(color: Colors.grey, fontSize: 13),
+          style: TextStyle(color: context.c.textSub, fontSize: 13),
         ),
         const SizedBox(height: 24),
 
@@ -417,9 +418,9 @@ class _AdoptionSheetState extends State<_AdoptionSheet> {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFFFFF3EE),
+            color: context.c.primarySoft,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFFF6B35).withValues(alpha: 0.3)),
+            border: Border.all(color: context.c.primary.withValues(alpha: 0.3)),
           ),
           child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -463,8 +464,8 @@ class _AdoptionSheetState extends State<_AdoptionSheet> {
           label: Text(_loading ? 'Enviando...' : 'Enviar solicitud'),
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(double.infinity, 52),
-            backgroundColor: const Color(0xFFFF6B35),
-            foregroundColor: Colors.white,
+            backgroundColor: context.c.primary,
+            foregroundColor: context.c.onAccent,
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14)),
           ),
@@ -484,21 +485,21 @@ class _AdoptionSheetState extends State<_AdoptionSheet> {
           builder: (_, v, child) => Transform.scale(scale: v, child: child),
           child: Container(
             padding: const EdgeInsets.all(24),
-            decoration: const BoxDecoration(
-              color: Color(0xFFFFF3EE),
+            decoration: BoxDecoration(
+              color: context.c.primarySoft,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.favorite,
-                size: 60, color: Color(0xFFFF6B35)),
+            child: Icon(Icons.favorite,
+                size: 60, color: context.c.primary),
           ),
         ),
         const SizedBox(height: 24),
         const Text('¡Solicitud enviada!',
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'El refugio revisará tu solicitud. Te notificaremos cuando haya una respuesta.',
-          style: TextStyle(color: Colors.grey, fontSize: 14),
+          style: TextStyle(color: context.c.textSub, fontSize: 14),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 32),
@@ -509,8 +510,8 @@ class _AdoptionSheetState extends State<_AdoptionSheet> {
           },
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(double.infinity, 48),
-            backgroundColor: const Color(0xFFFF6B35),
-            foregroundColor: Colors.white,
+            backgroundColor: context.c.primary,
+            foregroundColor: context.c.onAccent,
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14)),
           ),
@@ -519,8 +520,8 @@ class _AdoptionSheetState extends State<_AdoptionSheet> {
         const SizedBox(height: 12),
         TextButton(
           onPressed: () => context.pop(),
-          child: const Text('Volver a la mascota',
-              style: TextStyle(color: Colors.grey)),
+          child: Text('Volver a la mascota',
+              style: TextStyle(color: context.c.textSub)),
         ),
         const SizedBox(height: 8),
       ],
@@ -542,8 +543,8 @@ class _StepItem extends StatelessWidget {
           Container(
             width: 20, height: 20,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Color(0xFFFF6B35),
+            decoration: BoxDecoration(
+              color: context.c.primary,
               shape: BoxShape.circle,
             ),
             child: Text(n,
@@ -555,7 +556,7 @@ class _StepItem extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(text,
-                style: const TextStyle(fontSize: 13, color: Colors.black87)),
+                style: TextStyle(fontSize: 13, color: context.c.textMain)),
           ),
         ],
       ),
@@ -563,7 +564,7 @@ class _StepItem extends StatelessWidget {
   }
 }
 
-// ── Bottom sheet para agendar cita ────────────────────────────
+// Bottom sheet para agendar cita
 class _ScheduleSheet extends StatefulWidget {
   final Pet pet;
   const _ScheduleSheet({required this.pet});
@@ -623,6 +624,12 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
       );
       return;
     }
+    if (!dt.isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Elige una fecha y hora futuras')),
+      );
+      return;
+    }
     if (widget.pet.shelterId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Esta mascota no tiene refugio asociado.')),
@@ -673,7 +680,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
             width: 40, height: 4,
             margin: const EdgeInsets.only(bottom: 20),
             decoration: BoxDecoration(
-              color: Colors.grey.shade300,
+              color: context.c.border,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -684,9 +691,9 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'El refugio confirmará o rechazará tu solicitud.',
-          style: TextStyle(color: Colors.grey, fontSize: 13),
+          style: TextStyle(color: context.c.textSub, fontSize: 13),
         ),
         const SizedBox(height: 24),
 
@@ -694,7 +701,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
         const Text('Fecha', style: TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         Material(
-          color: Colors.white,
+          color: context.c.card,
           borderRadius: BorderRadius.circular(12),
           child: InkWell(
             onTap: _pickDate,
@@ -702,13 +709,13 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey.shade300),
+                border: Border.all(color: context.c.border),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.calendar_today_outlined,
-                      color: Color(0xFFFF6B35), size: 20),
+                  Icon(Icons.calendar_today_outlined,
+                      color: context.c.primary, size: 20),
                   const SizedBox(width: 12),
                   Text(
                     _selectedDate != null
@@ -716,8 +723,8 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                         : 'Seleccionar fecha',
                     style: TextStyle(
                       color: _selectedDate != null
-                          ? Colors.black87
-                          : Colors.grey,
+                          ? context.c.textMain
+                          : context.c.textSub,
                     ),
                   ),
                 ],
@@ -732,7 +739,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
         const Text('Hora', style: TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         Material(
-          color: Colors.white,
+          color: context.c.card,
           borderRadius: BorderRadius.circular(12),
           child: InkWell(
             onTap: _pickTime,
@@ -740,13 +747,13 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey.shade300),
+                border: Border.all(color: context.c.border),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.access_time_outlined,
-                      color: Color(0xFFFF6B35), size: 20),
+                  Icon(Icons.access_time_outlined,
+                      color: context.c.primary, size: 20),
                   const SizedBox(width: 12),
                   Text(
                     _selectedTime != null
@@ -754,8 +761,8 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                         : 'Seleccionar hora',
                     style: TextStyle(
                       color: _selectedTime != null
-                          ? Colors.black87
-                          : Colors.grey,
+                          ? context.c.textMain
+                          : context.c.textSub,
                     ),
                   ),
                 ],
@@ -794,8 +801,8 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
           label: Text(_loading ? 'Enviando...' : 'Solicitar cita'),
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(double.infinity, 52),
-            backgroundColor: const Color(0xFFFF6B35),
-            foregroundColor: Colors.white,
+            backgroundColor: context.c.primary,
+            foregroundColor: context.c.onAccent,
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14)),
           ),
@@ -815,12 +822,12 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
           builder: (_, v, child) => Transform.scale(scale: v, child: child),
           child: Container(
             padding: const EdgeInsets.all(24),
-            decoration: const BoxDecoration(
-              color: Color(0xFFE8F5E9),
+            decoration: BoxDecoration(
+              color: context.c.surface,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.event_available,
-                size: 60, color: Color(0xFF2D6A4F)),
+            child: Icon(Icons.event_available,
+                size: 60, color: context.c.success),
           ),
         ),
         const SizedBox(height: 24),
@@ -829,9 +836,9 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
           style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'El refugio revisará tu solicitud y te confirmará la visita.',
-          style: TextStyle(color: Colors.grey, fontSize: 14),
+          style: TextStyle(color: context.c.textSub, fontSize: 14),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 32),
@@ -842,7 +849,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
           },
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(double.infinity, 48),
-            backgroundColor: const Color(0xFF2D6A4F),
+            backgroundColor: context.c.success,
             foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14)),
@@ -852,8 +859,8 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
         const SizedBox(height: 12),
         TextButton(
           onPressed: () => context.pop(),
-          child: const Text('Volver a la mascota',
-              style: TextStyle(color: Color(0xFFFF6B35))),
+          child: Text('Volver a la mascota',
+              style: TextStyle(color: context.c.primary)),
         ),
         const SizedBox(height: 8),
       ],
@@ -861,7 +868,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
   }
 }
 
-// ── Galería deslizable de fotos ────────────────────────────────
+// Galería deslizable de fotos
 class _PetGallery extends StatefulWidget {
   final List<String> images;
   const _PetGallery({required this.images});
@@ -886,8 +893,8 @@ class _PetGalleryState extends State<_PetGallery> {
 
     if (imgs.isEmpty) {
       return Container(
-        color: const Color(0xFFF5F5F5),
-        child: const Center(child: Icon(Icons.pets, size: 80, color: Colors.grey)),
+        color: context.c.surface,
+        child: Center(child: Icon(Icons.pets, size: 80, color: context.c.textSub)),
       );
     }
 
@@ -902,9 +909,9 @@ class _PetGalleryState extends State<_PetGallery> {
             imgs[i],
             fit: BoxFit.cover,
             errorBuilder: (ctx, err, stack) => Container(
-              color: const Color(0xFFF5F5F5),
-              child: const Center(
-                  child: Icon(Icons.pets, size: 80, color: Colors.grey)),
+              color: context.c.surface,
+              child: Center(
+                  child: Icon(Icons.pets, size: 80, color: context.c.textSub)),
             ),
           ),
         ),
@@ -939,7 +946,7 @@ class _PetGalleryState extends State<_PetGallery> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: Colors.black54,
+                color: context.c.textSub,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
@@ -957,7 +964,6 @@ class _PetGalleryState extends State<_PetGallery> {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────
 class _InfoChip extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -968,13 +974,13 @@ class _InfoChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFF5F5F5),
+        color: context.c.surface,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: const Color(0xFFFF6B35)),
+          Icon(icon, size: 16, color: context.c.primary),
           const SizedBox(width: 6),
           Text(
             label,

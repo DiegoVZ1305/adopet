@@ -1,4 +1,3 @@
-// lib/data/models/pet_filter.dart
 class PetFilter {
   final String? species;
   final String? gender;

@@ -49,4 +49,23 @@ class Shelter {
       petCount: petCount,
     );
   }
+
+  /// Campos editables del refugio, con los nombres de columna de Supabase.
+  Map<String, dynamic> toJson() => {
+        'name':        name,
+        'description': description,
+        'address':     address,
+        'phone':       phone,
+        'email':       email,
+        'latitude':    latitude,
+        'longitude':   longitude,
+        'image_url':   imageUrl,
+        'qr_url':      qrUrl,
+      };
+
+  @override
+  bool operator ==(Object other) => other is Shelter && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
 }

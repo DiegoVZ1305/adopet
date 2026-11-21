@@ -1,29 +1,35 @@
-// lib/presentation/screens/profile/profile_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/providers/role_provider.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../data/models/user_profile.dart';
-import '../../../data/services/role_service.dart';
-import '../../../data/services/meeting_service.dart';
-import '../../../data/services/donation_service.dart';
 
-// ── Stats provider ─────────────────────────────────────────────
+import '../../../core/providers/role_provider.dart';
+import '../../../core/providers/theme_provider.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive.dart';
+import '../../../data/models/user_profile.dart';
+import '../../../data/services/auth_service.dart';
+import '../../../data/services/donation_service.dart';
+import '../../../data/services/meeting_service.dart';
+import '../../../data/services/role_service.dart';
+import '../../widgets/common.dart';
+import '../../widgets/logout.dart';
+
+// Stats provider
 final _profileStatsProvider =
     FutureProvider.autoDispose<Map<String, int>>((_) async {
-  final meetings  = await MeetingService().getMyMeetings();
-  final donations = await DonationService().getMyDonations();
+  final results = await Future.wait([
+    MeetingService().getMyMeetings(),
+    DonationService().getMyDonations(),
+  ]);
   return {
-    'meetings':  meetings.length,
-    'donations': donations.length,
+    'meetings':  results[0].length,
+    'donations': results[1].length,
   };
 });
 
-// ── Screen ─────────────────────────────────────────────────────
+// Screen
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -43,7 +49,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     super.dispose();
   }
 
-  // ── Avatar ────────────────────────────────────────────────────
+  // Avatar
   Future<void> _pickAndUploadAvatar() async {
     final picker = ImagePicker();
     final file   = await picker.pickImage(
@@ -84,7 +90,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  // ── Nombre ────────────────────────────────────────────────────
+  // Nombre
   void _startEditName(String current) {
     _nameCtrl.text = current;
     setState(() => _editingName = true);
@@ -114,56 +120,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  // ── Logout ────────────────────────────────────────────────────
-  Future<void> _logout() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Cerrar sesión'),
-        content: const Text('¿Seguro que quieres salir?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white),
-            child: const Text('Salir'),
-          ),
-        ],
-      ),
-    );
-    if (confirm != true) return;
-
-    ref.read(roleProvider.notifier).clear();
-    await Supabase.instance.client.auth.signOut();
-    if (mounted) context.go('/login');
-  }
-
   @override
   Widget build(BuildContext context) {
     final roleAsync = ref.watch(roleProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Mi perfil')),
-      body: roleAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error:   (e, _) => Center(child: Text('Error: $e')),
-        data:    (profile) {
-          if (profile == null) {
-            return const Center(child: Text('Perfil no encontrado'));
-          }
-          return _buildBody(profile);
-        },
+      body: R.constrain(
+        roleAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error:   (e, _) => Center(child: Text('Error: $e')),
+          data:    (profile) {
+            if (profile == null) {
+              return const Center(child: Text('Perfil no encontrado'));
+            }
+            return _buildBody(profile);
+          },
+        ),
+        maxWidth: R.maxForm,
       ),
     );
   }
 
   Widget _buildBody(UserProfile profile) {
-    final email    = Supabase.instance.client.auth.currentUser?.email ?? '';
+    final email    = AuthService().currentEmail ?? '';
     final fmtDate  = DateFormat('d MMM yyyy', 'es');
     final rolColor = _roleColor(profile.role);
 
@@ -171,7 +151,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
-          // ── Avatar ──────────────────────────────────────────
+          // Avatar
           Stack(
             alignment: Alignment.bottomRight,
             children: [
@@ -180,7 +160,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 uploading: _uploadingAvatar,
               ),
               Material(
-                color: const Color(0xFFFF6B35),
+                color: context.c.primary,
                 shape: const CircleBorder(),
                 child: InkWell(
                   onTap: _uploadingAvatar ? null : _pickAndUploadAvatar,
@@ -196,7 +176,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
           const SizedBox(height: 20),
 
-          // ── Nombre ──────────────────────────────────────────
+          // Nombre
           _editingName
               ? Row(
                   children: [
@@ -223,8 +203,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           )
                         : IconButton(
                             onPressed: _saveName,
-                            icon: const Icon(Icons.check,
-                                color: Color(0xFF2D6A4F)),
+                            icon: Icon(Icons.check,
+                                color: context.c.success),
                           ),
                   ],
                 )
@@ -240,8 +220,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                     const SizedBox(width: 6),
                     IconButton(
-                      icon: const Icon(Icons.edit_outlined,
-                          size: 18, color: Colors.grey),
+                      icon: Icon(Icons.edit_outlined,
+                          size: 18, color: context.c.textSub),
                       onPressed: () =>
                           _startEditName(profile.fullName ?? ''),
                     ),
@@ -253,7 +233,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           // Email
           Text(email,
               style:
-                  const TextStyle(color: Colors.grey, fontSize: 14)),
+                  TextStyle(color: context.c.textSub, fontSize: 14)),
 
           const SizedBox(height: 10),
 
@@ -262,7 +242,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             padding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
             decoration: BoxDecoration(
-              color: rolColor.withOpacity(0.12),
+              color: rolColor.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
@@ -281,14 +261,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           Text(
             'Miembro desde ${fmtDate.format(profile.createdAt)}',
             style:
-                const TextStyle(color: Colors.grey, fontSize: 12),
+                TextStyle(color: context.c.textSub, fontSize: 12),
           ),
 
           const SizedBox(height: 28),
 
-          // ── Estadísticas ─────────────────────────────────────
+          // Estadísticas
           Consumer(
-            builder: (_, ref, __) {
+            builder: (_, ref, _) {
               final statsAsync = ref.watch(_profileStatsProvider);
               return statsAsync.when(
                 loading: () => const SizedBox(
@@ -296,23 +276,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   child:
                       Center(child: CircularProgressIndicator()),
                 ),
-                error: (_, __) => const SizedBox(),
-                data: (stats) => Row(
-                  children: [
-                    _StatCard(
-                      icon: Icons.event_available_outlined,
-                      label: 'Citas',
-                      value: '${stats['meetings']}',
-                      color: const Color(0xFF7B61FF),
-                    ),
-                    const SizedBox(width: 12),
-                    _StatCard(
-                      icon: Icons.volunteer_activism_outlined,
-                      label: 'Donaciones',
-                      value: '${stats['donations']}',
-                      color: const Color(0xFF2D6A4F),
-                    ),
-                  ],
+                error: (_, _) => const SizedBox(),
+                data: (stats) => IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: StatCard(
+                          icon: Icons.event_available_outlined,
+                          label: 'Citas',
+                          value: '${stats['meetings']}',
+                          color: context.c.ink,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: StatCard(
+                          icon: Icons.volunteer_activism_outlined,
+                          label: 'Donaciones',
+                          value: '${stats['donations']}',
+                          color: context.c.success,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -320,7 +307,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
           const SizedBox(height: 28),
 
-          // ── Accesos rápidos ──────────────────────────────────
+          // Accesos rápidos
           if (profile.isShelter || profile.isAdmin)
             _QuickLink(
               icon: Icons.home_work_outlined,
@@ -338,17 +325,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             onTap: () => context.push('/my-donations'),
           ),
 
+          const SizedBox(height: 12),
+          const _ThemeSwitch(),
+
           const SizedBox(height: 32),
 
-          // ── Cerrar sesión ────────────────────────────────────
+          // Cerrar sesión
           OutlinedButton.icon(
-            onPressed: _logout,
-            icon: const Icon(Icons.logout, color: Colors.red),
-            label: const Text('Cerrar sesión',
-                style: TextStyle(color: Colors.red)),
+            onPressed: () => cerrarSesion(context, ref),
+            icon: Icon(Icons.logout, color: context.c.danger),
+            label: Text('Cerrar sesión',
+                style: TextStyle(color: context.c.danger)),
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(double.infinity, 48),
-              side: const BorderSide(color: Colors.red),
+              side: BorderSide(color: context.c.danger),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14)),
             ),
@@ -359,9 +349,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Color _roleColor(String role) => switch (role) {
-        'admin'   => const Color(0xFF1A237E),
-        'refugio' => AppTheme.primary,
-        _         => AppTheme.secondary,
+        'admin'   => context.c.ink,
+        'refugio' => context.c.primary,
+        _         => context.c.textSub,
       };
 
   String _roleLabel(String role) => switch (role) {
@@ -371,7 +361,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       };
 }
 
-// ── Avatar widget ─────────────────────────────────────────────
+// Avatar widget
 class _AvatarWidget extends StatelessWidget {
   final String? avatarUrl;
   final bool uploading;
@@ -384,78 +374,76 @@ class _AvatarWidget extends StatelessWidget {
       height: 110,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: const Color(0xFFFF6B35), width: 3),
+        border: Border.all(color: context.c.primary, width: 3),
       ),
       child: ClipOval(
         child: uploading
-            ? const ColoredBox(
-                color: Color(0xFFF5F5F5),
-                child: Center(
+            ? ColoredBox(
+                color: context.c.surface,
+                child: const Center(
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
               )
-            : avatarUrl != null
-                ? Image.network(
-                    avatarUrl!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _placeholder(),
-                  )
-                : _placeholder(),
+            : RemoteImage(
+                url: avatarUrl,
+                placeholderIcon: Icons.person,
+                placeholderIconSize: 50,
+              ),
       ),
     );
   }
-
-  Widget _placeholder() => const ColoredBox(
-        color: Color(0xFFF5F5F5),
-        child: Center(
-          child: Icon(Icons.person, size: 50, color: Colors.grey),
-        ),
-      );
 }
 
-// ── Stat card ─────────────────────────────────────────────────
-class _StatCard extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color color;
-  const _StatCard(
-      {required this.icon,
-      required this.label,
-      required this.value,
-      required this.color});
+/// Selector de tema: claro, oscuro o el del sistema.
+class _ThemeSwitch extends ConsumerWidget {
+  const _ThemeSwitch();
 
   @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.07),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: color.withOpacity(0.2)),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final modo = ref.watch(themeModeProvider);
+    final oscuro = modo == ThemeMode.dark ||
+        (modo == ThemeMode.system &&
+            MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: oscuro,
+          onChanged: (_) => ref
+              .read(themeModeProvider.notifier)
+              .toggle(oscuro ? Brightness.dark : Brightness.light),
+          secondary: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: context.c.surface,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(oscuro ? Icons.dark_mode : Icons.light_mode,
+                color: context.c.primary),
+          ),
+          title: const Text('Modo oscuro',
+              style: TextStyle(fontWeight: FontWeight.w500)),
+          subtitle: modo == ThemeMode.system
+              ? Text('Siguiendo al sistema',
+                  style: TextStyle(color: context.c.textSub, fontSize: 12))
+              : null,
         ),
-        child: Column(
-          children: [
-            Icon(icon, color: color, size: 28),
-            const SizedBox(height: 8),
-            Text(value,
-                style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: color)),
-            const SizedBox(height: 2),
-            Text(label,
-                style:
-                    const TextStyle(color: Colors.grey, fontSize: 13)),
-          ],
-        ),
-      ),
+        if (modo != ThemeMode.system)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () =>
+                  ref.read(themeModeProvider.notifier).set(ThemeMode.system),
+              child: const Text('Usar el del sistema'),
+            ),
+          ),
+      ],
     );
   }
 }
 
-// ── Quick link ────────────────────────────────────────────────
 class _QuickLink extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -470,15 +458,15 @@ class _QuickLink extends StatelessWidget {
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: const Color(0xFFF5F5F5),
+          color: context.c.surface,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: Icon(icon, color: const Color(0xFFFF6B35)),
+        child: Icon(icon, color: context.c.primary),
       ),
       title: Text(label,
           style: const TextStyle(fontWeight: FontWeight.w500)),
-      trailing: const Icon(Icons.arrow_forward_ios,
-          size: 14, color: Colors.grey),
+      trailing: Icon(Icons.arrow_forward_ios,
+          size: 14, color: context.c.textSub),
       onTap: onTap,
     );
   }

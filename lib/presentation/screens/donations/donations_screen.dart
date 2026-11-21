@@ -1,9 +1,12 @@
 // lib/presentation/screens/donations/donation_screen.dart
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/theme/app_theme.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../data/models/shelter.dart';
 import '../../../data/services/donation_service.dart';
+import '../../widgets/common.dart';
 
 class DonationScreen extends StatefulWidget {
   final Shelter shelter;
@@ -14,7 +17,7 @@ class DonationScreen extends StatefulWidget {
 }
 
 class _DonationScreenState extends State<DonationScreen> {
-  final _donationService = DonationService();
+  late final _donationService = DonationService();
   final _messageCtrl     = TextEditingController();
 
   double _selectedAmount = 50;
@@ -65,14 +68,12 @@ class _DonationScreenState extends State<DonationScreen> {
     }
   }
 
-  // ─────────────────────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
     if (_done) {
       return Scaffold(
         appBar: AppBar(title: const Text('Donar')),
-        body: _successView(),
+        body: R.constrain(_successView(), maxWidth: R.maxForm),
       );
     }
 
@@ -80,11 +81,14 @@ class _DonationScreenState extends State<DonationScreen> {
       appBar: AppBar(
         title: Text('Donar a ${widget.shelter.name}'),
       ),
-      body: _hasQr ? _mainView() : _noQrView(),
+      body: R.constrain(
+        _hasQr ? _mainView() : _noQrView(),
+        maxWidth: 640,
+      ),
     );
   }
 
-  // ─── Vista principal (refugio tiene QR) ──────────────────────
+  // Vista principal (refugio tiene QR)
   Widget _mainView() {
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
@@ -107,7 +111,7 @@ class _DonationScreenState extends State<DonationScreen> {
                 ),
                 const SizedBox(width: 12),
                 _StatCard(
-                  label: 'Total recaudado',
+                  label: 'Total registrado',
                   value: 'Bs. ${((_totals['total_amount'] ?? 0) as num).toStringAsFixed(0)}',
                   icon: Icons.attach_money,
                 ),
@@ -117,12 +121,12 @@ class _DonationScreenState extends State<DonationScreen> {
 
           const SizedBox(height: 28),
 
-          // ── PASO 1: QR ─────────────────────────────────────
-          _StepHeader(n: '1', label: 'Escanea el QR y deposita'),
+          // PASO 1: QR
+          const _StepHeader(n: '1', label: 'Escanea el QR y deposita'),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Abre tu app bancaria o billetera digital y escanea el código.',
-            style: TextStyle(color: Colors.grey, fontSize: 13, height: 1.4),
+            style: TextStyle(color: context.c.textSub, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 16),
 
@@ -131,17 +135,17 @@ class _DonationScreenState extends State<DonationScreen> {
             child: Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.c.card,
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.09),
+                    color: context.c.shadow,
                     blurRadius: 18,
                     offset: const Offset(0, 5),
                   ),
                 ],
                 border: Border.all(
-                    color: AppTheme.primary.withOpacity(0.15), width: 1.5),
+                    color: context.c.primary.withValues(alpha: 0.15), width: 1.5),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
@@ -150,17 +154,17 @@ class _DonationScreenState extends State<DonationScreen> {
                   width: 240,
                   height: 240,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => SizedBox(
+                  errorBuilder: (_, _, _) => SizedBox(
                     width: 240,
                     height: 240,
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.broken_image_outlined,
-                            size: 56, color: Colors.grey.shade400),
+                            size: 56, color: context.c.textSub),
                         const SizedBox(height: 8),
-                        const Text('No se pudo cargar la imagen',
-                            style: TextStyle(color: Colors.grey, fontSize: 13)),
+                        Text('No se pudo cargar la imagen',
+                            style: TextStyle(color: context.c.textSub, fontSize: 13)),
                       ],
                     ),
                   ),
@@ -171,12 +175,12 @@ class _DonationScreenState extends State<DonationScreen> {
 
           const SizedBox(height: 28),
 
-          // ── PASO 2: Registrar ───────────────────────────────
-          _StepHeader(n: '2', label: 'Registra tu donación'),
+          // PASO 2: Registrar
+          const _StepHeader(n: '2', label: 'Registra tu donación'),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Después de transferir, registra el monto aquí para que el refugio lleve el control.',
-            style: TextStyle(color: Colors.grey, fontSize: 13, height: 1.4),
+            style: TextStyle(color: context.c.textSub, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 20),
 
@@ -190,7 +194,7 @@ class _DonationScreenState extends State<DonationScreen> {
             children: _amounts.map((amount) {
               final selected = _selectedAmount == amount;
               return Material(
-                color: selected ? AppTheme.primary : const Color(0xFFF5F5F5),
+                color: selected ? context.c.primary : context.c.surface,
                 borderRadius: BorderRadius.circular(12),
                 child: InkWell(
                   onTap: () => setState(() => _selectedAmount = amount),
@@ -203,7 +207,7 @@ class _DonationScreenState extends State<DonationScreen> {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: selected
-                            ? AppTheme.primary
+                            ? context.c.primary
                             : Colors.transparent,
                         width: 1.5,
                       ),
@@ -213,7 +217,7 @@ class _DonationScreenState extends State<DonationScreen> {
                         Text(
                           'Bs. ${amount.toInt()}',
                           style: TextStyle(
-                            color: selected ? Colors.white : Colors.black87,
+                            color: selected ? Colors.white : context.c.textMain,
                             fontWeight: FontWeight.bold,
                             fontSize: 15,
                           ),
@@ -221,7 +225,7 @@ class _DonationScreenState extends State<DonationScreen> {
                         Text(
                           _amountLabel(amount),
                           style: TextStyle(
-                            color: selected ? Colors.white70 : Colors.grey,
+                            color: selected ? Colors.white70 : context.c.textSub,
                             fontSize: 11,
                           ),
                         ),
@@ -254,9 +258,9 @@ class _DonationScreenState extends State<DonationScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: AppTheme.primary.withOpacity(0.06),
+              color: context.c.primary.withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.primary.withOpacity(0.2)),
+              border: Border.all(color: context.c.primary.withValues(alpha: 0.2)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -265,8 +269,8 @@ class _DonationScreenState extends State<DonationScreen> {
                     style: TextStyle(fontWeight: FontWeight.w500, fontSize: 15)),
                 Text(
                   'Bs. ${_selectedAmount.toInt()}',
-                  style: const TextStyle(
-                    color: AppTheme.primary,
+                  style: TextStyle(
+                    color: context.c.primaryDeep,
                     fontWeight: FontWeight.bold,
                     fontSize: 20,
                   ),
@@ -278,22 +282,28 @@ class _DonationScreenState extends State<DonationScreen> {
           const SizedBox(height: 20),
 
           // Botón
-          ElevatedButton.icon(
-            onPressed: _loading ? null : _donate,
-            icon: _loading
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : const Icon(Icons.check_circle_outline),
-            label: Text(
-              _loading
-                  ? 'Registrando...'
-                  : 'Registrar donación de Bs. ${_selectedAmount.toInt()}',
-              style: const TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w600),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: _loading ? null : _donate,
+              icon: _loading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.check_circle_outline, size: 19),
+              label: Text(
+                _loading
+                    ? 'Registrando...'
+                    : 'Registrar donación de Bs. ${_selectedAmount.toInt()}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w600),
+              ),
             ),
           ),
         ],
@@ -301,7 +311,7 @@ class _DonationScreenState extends State<DonationScreen> {
     );
   }
 
-  // ─── Sin QR configurado ───────────────────────────────────────
+  // Sin QR configurado
   Widget _noQrView() {
     return Center(
       child: Padding(
@@ -316,11 +326,11 @@ class _DonationScreenState extends State<DonationScreen> {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Colors.orange.withOpacity(0.09),
+                color: Colors.orange.withValues(alpha: 0.09),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.qr_code_2,
-                  size: 64, color: Colors.orange),
+              child: Icon(Icons.qr_code_2,
+                  size: 64, color: context.c.primary),
             ),
             const SizedBox(height: 24),
 
@@ -330,12 +340,12 @@ class _DonationScreenState extends State<DonationScreen> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'Este refugio aún no ha subido su código QR o imagen de depósito. '
               'Puedes contactarlos directamente para coordinar tu donación.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  color: Colors.grey, fontSize: 14, height: 1.6),
+                  color: context.c.textSub, fontSize: 14, height: 1.6),
             ),
             const SizedBox(height: 32),
 
@@ -357,7 +367,7 @@ class _DonationScreenState extends State<DonationScreen> {
     );
   }
 
-  // ─── Pantalla de éxito ────────────────────────────────────────
+  // Pantalla de éxito
   Widget _successView() {
     return Center(
       child: Padding(
@@ -371,26 +381,26 @@ class _DonationScreenState extends State<DonationScreen> {
               builder: (_, v, child) => Transform.scale(scale: v, child: child),
               child: Container(
                 padding: const EdgeInsets.all(28),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFE8F5E9),
+                decoration: BoxDecoration(
+                  color: context.c.surface,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.favorite,
-                    size: 72, color: Color(0xFF2D6A4F)),
+                child: Icon(Icons.favorite,
+                    size: 72, color: context.c.success),
               ),
             ),
             const SizedBox(height: 28),
             const Text(
-              '¡Gracias por tu donación!',
+            'Registro guardado',
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
             Text(
-              'Tu aporte de Bs. ${_selectedAmount.toInt()} llegará a ${widget.shelter.name} y ayudará a muchos animales.',
+              'Registraste una transferencia de Bs. ${_selectedAmount.toInt()} para ${widget.shelter.name}. La aplicación no verifica el pago; conserva tu comprobante bancario.',
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: Colors.grey, fontSize: 15, height: 1.6),
+              style: TextStyle(
+                  color: context.c.textSub, fontSize: 15, height: 1.6),
             ),
             const SizedBox(height: 40),
             ElevatedButton.icon(
@@ -404,8 +414,7 @@ class _DonationScreenState extends State<DonationScreen> {
               onPressed: () => context.canPop()
                   ? context.pop()
                   : context.go('/shelters'),
-              child: const Text('Volver al refugio',
-                  style: TextStyle(color: AppTheme.primary)),
+              child: const Text('Volver al refugio'),
             ),
           ],
         ),
@@ -413,14 +422,14 @@ class _DonationScreenState extends State<DonationScreen> {
     );
   }
 
-  // ─── Header del refugio ───────────────────────────────────────
+  // Header del refugio
   Widget _shelterHeader() {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.primary.withOpacity(0.07),
+        color: context.c.primary.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.primary.withOpacity(0.18)),
+        border: Border.all(color: context.c.primary.withValues(alpha: 0.18)),
       ),
       child: Row(
         children: [
@@ -434,9 +443,19 @@ class _DonationScreenState extends State<DonationScreen> {
                   ? Image.network(
                       widget.shelter.imageUrl!,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _shelterPlaceholder(),
+                      errorBuilder: (_, _, _) => ImagePlaceholder(
+        icon: Icons.home_work_outlined,
+        iconSize: 26,
+        color: context.c.primary,
+        background: context.c.primary.withValues(alpha: 0.12),
+      ),
                     )
-                  : _shelterPlaceholder(),
+                  : ImagePlaceholder(
+        icon: Icons.home_work_outlined,
+        iconSize: 26,
+        color: context.c.primary,
+        background: context.c.primary.withValues(alpha: 0.12),
+      ),
             ),
           ),
           const SizedBox(width: 14),
@@ -452,7 +471,7 @@ class _DonationScreenState extends State<DonationScreen> {
                 if (widget.shelter.address != null)
                   Text(
                     widget.shelter.address!,
-                    style: const TextStyle(color: Colors.grey, fontSize: 12),
+                    style: TextStyle(color: context.c.textSub, fontSize: 12),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -464,15 +483,7 @@ class _DonationScreenState extends State<DonationScreen> {
     );
   }
 
-  Widget _shelterPlaceholder() => Container(
-        color: AppTheme.primary.withOpacity(0.12),
-        child: const Center(
-          child: Icon(Icons.home_work_outlined,
-              color: AppTheme.primary, size: 26),
-        ),
-      );
-
-  // ─── Helpers ──────────────────────────────────────────────────
+  // Helpers
   String _amountLabel(double amount) {
     if (amount == 20)  return 'Comida x1 día';
     if (amount == 50)  return 'Vacuna básica';
@@ -483,7 +494,7 @@ class _DonationScreenState extends State<DonationScreen> {
   }
 }
 
-// ─── Cabecera de paso ─────────────────────────────────────────
+// Cabecera de paso
 class _StepHeader extends StatelessWidget {
   final String n;
   final String label;
@@ -497,8 +508,8 @@ class _StepHeader extends StatelessWidget {
           width: 28,
           height: 28,
           alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: AppTheme.primary,
+          decoration: BoxDecoration(
+            color: context.c.primary,
             shape: BoxShape.circle,
           ),
           child: Text(
@@ -520,7 +531,7 @@ class _StepHeader extends StatelessWidget {
   }
 }
 
-// ─── Stat card ────────────────────────────────────────────────
+// Stat card
 class _StatCard extends StatelessWidget {
   final String label;
   final String value;
@@ -534,12 +545,12 @@ class _StatCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xFFF5F5F5),
+          color: context.c.surface,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           children: [
-            Icon(icon, color: AppTheme.primary, size: 22),
+            Icon(icon, color: context.c.primary, size: 22),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -549,8 +560,8 @@ class _StatCard extends StatelessWidget {
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 15)),
                   Text(label,
-                      style: const TextStyle(
-                          color: Colors.grey, fontSize: 12)),
+                      style: TextStyle(
+                          color: context.c.textSub, fontSize: 12)),
                 ],
               ),
             ),

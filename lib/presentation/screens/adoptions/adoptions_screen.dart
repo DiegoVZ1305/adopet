@@ -1,14 +1,20 @@
-// lib/presentation/screens/adoptions/adoptions_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../core/providers/role_provider.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/pet_labels.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../data/models/adoption_request.dart';
 import '../../../data/services/adoption_service.dart';
+import '../../../data/services/auth_service.dart';
 import '../../../data/services/chat_service.dart';
+import '../../widgets/action_buttons.dart';
+import '../../widgets/common.dart';
 
-// ── Providers ─────────────────────────────────────────────────
+// Providers
 final _myRequestsProvider = FutureProvider.autoDispose<List<AdoptionRequest>>(
   (_) => AdoptionService().getMyRequests(),
 );
@@ -18,7 +24,7 @@ final _shelterRequestsProvider =
   (_) => AdoptionService().getShelterRequests(),
 );
 
-// ── Screen ────────────────────────────────────────────────────
+// Screen
 class AdoptionsScreen extends ConsumerStatefulWidget {
   const AdoptionsScreen({super.key});
 
@@ -31,6 +37,7 @@ class _AdoptionsScreenState extends ConsumerState<AdoptionsScreen>
   late TabController _tabController;
 
   // WebSocket — escucha cambios de estado en las solicitudes del adoptante
+  late final _chats = ChatService();
   RealtimeChannel? _adoptionChannel;
   // WebSocket — escucha nuevas solicitudes que llegan al refugio
   RealtimeChannel? _shelterChannel;
@@ -48,7 +55,7 @@ class _AdoptionsScreenState extends ConsumerState<AdoptionsScreen>
         profile?.isShelter == true || profile?.isAdmin == true;
 
     // Adoptante: recibe actualizaciones cuando el refugio cambia el estado
-    _adoptionChannel = ChatService().subscribeToAdoptionStatus(
+    _adoptionChannel = _chats.subscribeToAdoptionStatus(
       (requestId, newStatus) {
         if (mounted) ref.invalidate(_myRequestsProvider);
       },
@@ -56,7 +63,7 @@ class _AdoptionsScreenState extends ConsumerState<AdoptionsScreen>
 
     // Refugio/Admin: recibe nuevas solicitudes en tiempo real
     if (isShelterOrAdmin) {
-      final myId = Supabase.instance.client.auth.currentUser?.id;
+      final myId = AuthService().currentUser?.id;
       if (myId != null) {
         _shelterChannel = Supabase.instance.client
             .channel('shelter_adoptions:$myId')
@@ -76,8 +83,8 @@ class _AdoptionsScreenState extends ConsumerState<AdoptionsScreen>
   @override
   void dispose() {
     _tabController.dispose();
-    _adoptionChannel?.unsubscribe();
-    _shelterChannel?.unsubscribe();
+    _chats.closeChannel(_adoptionChannel);
+    _chats.closeChannel(_shelterChannel);
     super.dispose();
   }
 
@@ -100,20 +107,23 @@ class _AdoptionsScreenState extends ConsumerState<AdoptionsScreen>
               )
             : null,
       ),
-      body: isShelterOrAdmin
-          ? TabBarView(
-              controller: _tabController,
-              children: const [
-                _MyRequestsTab(),
-                _ShelterRequestsTab(),
-              ],
-            )
-          : const _MyRequestsTab(),
+      body: R.constrain(
+        isShelterOrAdmin
+            ? TabBarView(
+                controller: _tabController,
+                children: const [
+                  _MyRequestsTab(),
+                  _ShelterRequestsTab(),
+                ],
+              )
+            : const _MyRequestsTab(),
+        maxWidth: 900,
+      ),
     );
   }
 }
 
-// ── Tab adoptante ──────────────────────────────────────────────
+// Tab adoptante
 class _MyRequestsTab extends ConsumerWidget {
   const _MyRequestsTab();
 
@@ -126,7 +136,7 @@ class _MyRequestsTab extends ConsumerWidget {
       error:   (e, _) => Center(child: Text('Error: $e')),
       data: (requests) {
         if (requests.isEmpty) {
-          return const _EmptyState(
+          return const EmptyState(
             icon: Icons.pets,
             title: 'Sin solicitudes',
             subtitle:
@@ -165,7 +175,7 @@ class _MyRequestsTab extends ConsumerWidget {
               child: const Text('No')),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: ctx.c.danger),
             child: const Text('Sí, cancelar',
                 style: TextStyle(color: Colors.white)),
           ),
@@ -190,7 +200,7 @@ class _MyRequestsTab extends ConsumerWidget {
   }
 }
 
-// ── Tab refugio ───────────────────────────────────────────────
+// Tab refugio
 class _ShelterRequestsTab extends ConsumerWidget {
   const _ShelterRequestsTab();
 
@@ -203,7 +213,7 @@ class _ShelterRequestsTab extends ConsumerWidget {
       error:   (e, _) => Center(child: Text('Error: $e')),
       data: (requests) {
         if (requests.isEmpty) {
-          return const _EmptyState(
+          return const EmptyState(
             icon: Icons.inbox_outlined,
             title: 'Sin solicitudes recibidas',
             subtitle:
@@ -260,7 +270,7 @@ class _ShelterRequestsTab extends ConsumerWidget {
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2D6A4F)),
+                backgroundColor: ctx.c.success),
             child: const Text('Aprobar',
                 style: TextStyle(color: Colors.white)),
           ),
@@ -269,7 +279,7 @@ class _ShelterRequestsTab extends ConsumerWidget {
     );
     if (ok != true) return;
     try {
-      await AdoptionService().approve(r.id, r.petId);
+      await AdoptionService().approve(r.id);
       ref.invalidate(_shelterRequestsProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -306,7 +316,7 @@ class _ShelterRequestsTab extends ConsumerWidget {
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
             style:
-                ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                ElevatedButton.styleFrom(backgroundColor: ctx.c.danger),
             child: const Text('Rechazar',
                 style: TextStyle(color: Colors.white)),
           ),
@@ -333,7 +343,7 @@ class _ShelterRequestsTab extends ConsumerWidget {
   }
 }
 
-// ── Request card ──────────────────────────────────────────────
+// Request card
 class _RequestCard extends StatelessWidget {
   final AdoptionRequest request;
   final bool isOwner;
@@ -351,18 +361,18 @@ class _RequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _statusColor(request.status);
+    final statusColor = _statusColor(context, request.status);
     final fmt = DateFormat('d MMM yyyy', 'es');
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.c.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade100),
+        border: Border.all(color: context.c.surface),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: context.c.shadow,
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -370,7 +380,7 @@ class _RequestCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          // ── Header ─────────────────────────────────────────
+          // Header
           Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -378,15 +388,11 @@ class _RequestCard extends StatelessWidget {
                 // Imagen mascota
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: request.petImageUrl != null
-                      ? Image.network(
-                          request.petImageUrl!,
-                          width: 64,
-                          height: 64,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => _placeholder(),
-                        )
-                      : _placeholder(),
+                  child: RemoteImage(
+                    url: request.petImageUrl,
+                    width: 64,
+                    height: 64,
+                  ),
                 ),
                 const SizedBox(width: 14),
 
@@ -396,11 +402,12 @@ class _RequestCard extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Text(
-                            request.speciesEmoji,
-                            style: const TextStyle(fontSize: 16),
+                          Icon(
+                            PetLabels.speciesIcon(request.petSpecies),
+                            size: 15,
+                            color: context.c.textSub,
                           ),
-                          const SizedBox(width: 4),
+                          const SizedBox(width: 5),
                           Expanded(
                             child: Text(
                               request.petName ?? 'Mascota',
@@ -419,14 +426,14 @@ class _RequestCard extends StatelessWidget {
                             : request.userName ??
                                 request.userEmail ??
                                 'Adoptante',
-                        style: const TextStyle(
-                            color: Colors.grey, fontSize: 13),
+                        style: TextStyle(
+                            color: context.c.textSub, fontSize: 13),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         fmt.format(request.createdAt),
-                        style: const TextStyle(
-                            color: Colors.grey, fontSize: 12),
+                        style: TextStyle(
+                            color: context.c.textSub, fontSize: 12),
                       ),
                     ],
                   ),
@@ -437,7 +444,7 @@ class _RequestCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: statusColor.withOpacity(0.12),
+                    color: statusColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
@@ -453,87 +460,83 @@ class _RequestCard extends StatelessWidget {
             ),
           ),
 
-          // ── Mensaje del adoptante ───────────────────────────
+          // Mensaje del adoptante
           if (request.message != null && request.message!.isNotEmpty)
             _noteRow(
               Icons.message_outlined,
               '"${request.message!}"',
-              Colors.grey.shade600,
+              context.c.textSub,
             ),
 
-          // ── Nota del refugio ────────────────────────────────
+          // Nota del refugio
           if (request.adminNote != null && request.adminNote!.isNotEmpty)
             _noteRow(
               Icons.info_outline,
               request.adminNote!,
-              Colors.red.shade400,
+              context.c.danger,
             ),
 
-          // ── Aprobado banner ─────────────────────────────────
+          // Aprobado banner
           if (request.isApproved)
             Container(
               margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFFE8F5E9),
+                color: context.c.surface,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Row(
+              child: Row(
                 children: [
                   Icon(Icons.check_circle,
-                      color: Color(0xFF2D6A4F), size: 18),
-                  SizedBox(width: 8),
+                      color: context.c.success, size: 18),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '¡Adopción aprobada! El refugio se pondrá en contacto contigo.',
                       style: TextStyle(
-                          color: Color(0xFF2D6A4F), fontSize: 13),
+                          color: context.c.success, fontSize: 13),
                     ),
                   ),
                 ],
               ),
             ),
 
-          // ── Acciones ────────────────────────────────────────
+          // Acciones
           if (request.isPending && (onCancel != null || onApprove != null))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              child: Row(
+              child: ActionButtons(
                 children: [
                   if (isOwner && onCancel != null)
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: onCancel,
-                        icon: const Icon(Icons.cancel_outlined, size: 16),
-                        label: const Text('Cancelar'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red,
-                          side: const BorderSide(color: Colors.red),
-                        ),
+                    OutlinedButton.icon(
+                      onPressed: onCancel,
+                      icon: const Icon(Icons.cancel_outlined, size: 17),
+                      label: const Text('Cancelar',
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.c.danger,
+                        side: BorderSide(color: context.c.danger),
                       ),
                     ),
                   if (!isOwner) ...[
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: onReject,
-                        icon: const Icon(Icons.close, size: 16),
-                        label: const Text('Rechazar'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red,
-                          side: const BorderSide(color: Colors.red),
-                        ),
+                    OutlinedButton.icon(
+                      onPressed: onReject,
+                      icon: const Icon(Icons.close, size: 17),
+                      label: const Text('Rechazar',
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.c.danger,
+                        side: BorderSide(color: context.c.danger),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: onApprove,
-                        icon: const Icon(Icons.check, size: 16),
-                        label: const Text('Aprobar'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2D6A4F),
-                          foregroundColor: Colors.white,
-                        ),
+                    ElevatedButton.icon(
+                      onPressed: onApprove,
+                      icon: const Icon(Icons.check, size: 17),
+                      label: const Text('Aprobar',
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: context.c.ink,
+                        foregroundColor: context.c.onAccent,
                       ),
                     ),
                   ],
@@ -561,21 +564,15 @@ class _RequestCard extends StatelessWidget {
         ),
       );
 
-  Widget _placeholder() => Container(
-        width: 64,
-        height: 64,
-        color: const Color(0xFFF5F5F5),
-        child: const Icon(Icons.pets, color: Colors.grey, size: 32),
-      );
-
-  Color _statusColor(String status) => switch (status) {
-        'approved' => const Color(0xFF2D6A4F),
-        'rejected' => Colors.red,
-        _          => const Color(0xFFFF9800),
+  Color _statusColor(BuildContext context, String status) =>
+      switch (status) {
+        'approved' => context.c.success,
+        'rejected' => context.c.danger,
+        _          => context.c.warning,
       };
 }
 
-// ── Helpers ───────────────────────────────────────────────────
+// Helpers
 class _SectionHeader extends StatelessWidget {
   final String text;
   const _SectionHeader(this.text);
@@ -586,44 +583,12 @@ class _SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: Colors.grey),
+            color: context.c.textSub),
       ),
     );
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  const _EmptyState(
-      {required this.icon, required this.title, required this.subtitle});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 72, color: Colors.grey.shade300),
-            const SizedBox(height: 20),
-            Text(title,
-                style: const TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.bold),
-                textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            Text(subtitle,
-                style:
-                    const TextStyle(color: Colors.grey, fontSize: 14),
-                textAlign: TextAlign.center),
-          ],
-        ),
-      ),
-    );
-  }
-}

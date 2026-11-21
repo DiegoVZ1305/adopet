@@ -1,12 +1,13 @@
-// lib/presentation/screens/home/home_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../core/providers/role_provider.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../data/models/user_profile.dart';
+import '../../../data/services/auth_service.dart';
+import '../../widgets/logout.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -27,29 +28,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final roleAsync = ref.watch(roleProvider);
-    final email = Supabase.instance.client.auth.currentUser?.email ?? '';
+    final email = AuthService().currentEmail ?? '';
 
     return Scaffold(
-      backgroundColor: AppTheme.surface,
+      backgroundColor: context.c.surface,
       appBar: AppBar(
-        backgroundColor: AppTheme.bg,
+        backgroundColor: context.c.bg,
         elevation: 0,
         title: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: AppTheme.primary.withOpacity(0.12),
+                color: context.c.primary.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(Icons.pets, color: AppTheme.primary, size: 20),
+              child: Icon(Icons.pets, color: context.c.primary, size: 20),
             ),
             const SizedBox(width: 10),
-            const Text(
-              'AdoptaPet',
+            Text(
+              'AdoPet',
               style: TextStyle(
                 fontWeight: FontWeight.w700,
-                color: AppTheme.textMain,
+                color: context.c.textMain,
                 fontSize: 18,
                 letterSpacing: -0.3,
               ),
@@ -58,27 +59,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.logout_outlined, color: AppTheme.textSub, size: 20),
+            icon: Icon(Icons.person_outline, color: context.c.textSub, size: 22),
+            tooltip: 'Mi perfil',
+            onPressed: () => context.push('/profile'),
+          ),
+          IconButton(
+            icon: Icon(Icons.logout_outlined,
+                color: context.c.textSub, size: 22),
             tooltip: 'Cerrar sesión',
-            onPressed: () async {
-              ref.read(roleProvider.notifier).clear();
-              await Supabase.instance.client.auth.signOut();
-              if (context.mounted) context.go('/login');
-            },
+            onPressed: () => cerrarSesion(context, ref),
           ),
           const SizedBox(width: 4),
         ],
       ),
       body: roleAsync.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: AppTheme.primary),
+        loading: () => Center(
+          child: CircularProgressIndicator(color: context.c.primary),
         ),
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (profile) => Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: R.maxContent),
             child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+          padding: R.pagePad(context, top: R.gap(context), bottom: 40),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -89,83 +92,87 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               const SizedBox(height: 28),
 
-              _SectionTitle(title: 'Explorar'),
+              const _SectionTitle(title: 'Explorar'),
               const SizedBox(height: 12),
-              GridView.count(
-                crossAxisCount: R.homeCols(context),
+              GridView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 1.15,
+                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: R.isCompact(context) ? 300 : 230,
+                  mainAxisExtent: 136,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                ),
                 children: [
                   _GridCard(
                     icon: Icons.map_outlined,
                     label: 'Mapa de\nrefugios',
-                    color: AppTheme.primary,
+                    color: context.c.primary,
                     onTap: () => context.push('/map'),
                   ),
                   _GridCard(
                     icon: Icons.pets,
                     label: 'Mascotas en\nadopción',
-                    color: AppTheme.accent,
+                    color: context.c.ink,
                     onTap: () => context.push('/pets'),
                   ),
                   _GridCard(
                     icon: Icons.home_work_outlined,
                     label: 'Refugios',
-                    color: AppTheme.primary,
+                    color: context.c.primary,
                     onTap: () => context.push('/shelters'),
                   ),
                   _GridCard(
                     icon: Icons.chat_bubble_outline,
                     label: 'Mis\nmensajes',
-                    color: AppTheme.accent,
+                    color: context.c.ink,
                     onTap: () => context.push('/chats'),
+                  ),
+                  _GridCard(
+                    icon: Icons.auto_awesome,
+                    label: 'Buscar\ncon IA',
+                    color: context.c.primary,
+                    onTap: () => context.push('/pets/ai'),
                   ),
                 ],
               ),
 
               const SizedBox(height: 28),
 
-              _SectionTitle(title: 'Mi actividad'),
+              const _SectionTitle(title: 'Mi actividad'),
               const SizedBox(height: 12),
-              SizedBox(
-                height: 108,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    _ActivityCard(
-                      icon: Icons.favorite_outline,
-                      label: 'Adopciones',
-                      color: AppTheme.primary,
-                      onTap: () => context.push('/adoptions'),
-                    ),
-                    _ActivityCard(
-                      icon: Icons.event_available_outlined,
-                      label: 'Citas',
-                      color: AppTheme.accent,
-                      onTap: () => context.push('/meetings'),
-                    ),
-                    _ActivityCard(
-                      icon: Icons.volunteer_activism_outlined,
-                      label: 'Donaciones',
-                      color: AppTheme.primary,
-                      onTap: () => context.push('/my-donations'),
-                    ),
-                  ],
-                ),
+              _ActivityRow(
+                items: [
+                  _ActivityData(
+                    icon: Icons.favorite_outline,
+                    label: 'Adopciones',
+                    color: context.c.primary,
+                    onTap: () => context.push('/adoptions'),
+                  ),
+                  _ActivityData(
+                    icon: Icons.event_available_outlined,
+                    label: 'Citas',
+                    color: context.c.ink,
+                    onTap: () => context.push('/meetings'),
+                  ),
+                  _ActivityData(
+                    icon: Icons.volunteer_activism_outlined,
+                    label: 'Donaciones',
+                    color: context.c.primary,
+                    onTap: () => context.push('/my-donations'),
+                  ),
+                ],
               ),
 
               if (profile?.isShelter == true || profile?.isAdmin == true) ...[
                 const SizedBox(height: 28),
-                _SectionTitle(title: 'Gestión de refugio'),
+                const _SectionTitle(title: 'Gestión de refugio'),
                 const SizedBox(height: 12),
                 _ListCard(
                   icon: Icons.add_circle_outline,
                   label: 'Mis mascotas',
                   subtitle: 'Agregar y gestionar mascotas',
-                  color: AppTheme.primary,
+                  color: context.c.primary,
                   onTap: () => context.push('/manage-pets'),
                 ),
                 const SizedBox(height: 8),
@@ -173,33 +180,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   icon: Icons.volunteer_activism_outlined,
                   label: 'Donaciones recibidas',
                   subtitle: 'Ver historial de donaciones',
-                  color: AppTheme.accent,
+                  color: context.c.ink,
                   onTap: () => context.push('/shelter-donations'),
                 ),
               ],
 
               if (profile?.isAdoptante == true) ...[
                 const SizedBox(height: 28),
-                _SectionTitle(title: 'Mi cuenta'),
+                const _SectionTitle(title: 'Mi cuenta'),
                 const SizedBox(height: 12),
                 _ListCard(
                   icon: Icons.store_outlined,
                   label: 'Solicitar ser refugio',
                   subtitle: 'Registra tu organización',
-                  color: AppTheme.accent,
+                  color: context.c.ink,
                   onTap: () => context.push('/request-shelter'),
                 ),
               ],
 
               if (profile?.isAdmin == true) ...[
                 const SizedBox(height: 28),
-                _SectionTitle(title: 'Administración'),
+                const _SectionTitle(title: 'Administración'),
                 const SizedBox(height: 12),
                 _ListCard(
                   icon: Icons.admin_panel_settings_outlined,
                   label: 'Panel de administrador',
                   subtitle: 'Estadísticas y gestión global',
-                  color: const Color(0xFF1A237E),
+                  color: context.c.ink,
                   onTap: () => context.push('/admin'),
                 ),
               ],
@@ -237,7 +244,7 @@ class _UserHeader extends StatelessWidget {
     final firstName = profile?.fullName?.trim().split(' ').first;
 
     return Material(
-      color: AppTheme.primary,
+      color: context.c.primary,
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: onTap,
@@ -248,7 +255,7 @@ class _UserHeader extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 26,
-                backgroundColor: Colors.white.withOpacity(0.25),
+                backgroundColor: Colors.white.withValues(alpha: 0.25),
                 backgroundImage: (profile?.avatarUrl?.isNotEmpty ?? false)
                     ? NetworkImage(profile!.avatarUrl!)
                     : null,
@@ -274,7 +281,7 @@ class _UserHeader extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
+                        color: Colors.white.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
@@ -307,10 +314,10 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w700,
-        color: AppTheme.textMain,
+        color: context.c.textMain,
         letterSpacing: -0.2,
       ),
     );
@@ -333,7 +340,7 @@ class _GridCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppTheme.bg,
+      color: context.c.bg,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -341,7 +348,7 @@ class _GridCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.border),
+            border: Border.all(color: context.c.border),
           ),
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -351,7 +358,7 @@ class _GridCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.12),
+                  color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(icon, color: color, size: 22),
@@ -359,10 +366,10 @@ class _GridCard extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: AppTheme.textMain,
+                  color: context.c.textMain,
                   height: 1.3,
                 ),
               ),
@@ -374,27 +381,91 @@ class _GridCard extends StatelessWidget {
   }
 }
 
+/// Datos de una tarjeta de actividad.
+class _ActivityData {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ActivityData({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+}
+
+/// Carrusel en movil, fila repartida en tablet y escritorio.
+class _ActivityRow extends StatelessWidget {
+  final List<_ActivityData> items;
+  const _ActivityRow({required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    if (R.isWide(context)) {
+      return Row(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            Expanded(
+              child: _ActivityCard(
+                icon: items[i].icon,
+                label: items[i].label,
+                color: items[i].color,
+                onTap: items[i].onTap,
+                width: null,
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    return SizedBox(
+      height: 108,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final it in items)
+            _ActivityCard(
+              icon: it.icon,
+              label: it.label,
+              color: it.color,
+              onTap: it.onTap,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ActivityCard extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
   final VoidCallback onTap;
 
+  /// Ancho fijo del carrusel movil; `null` deja que lo decida el padre.
+  final double? width;
+
   const _ActivityCard({
     required this.icon,
     required this.label,
     required this.color,
     required this.onTap,
+    this.width = 100,
   });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(right: 10),
+      padding: EdgeInsets.only(right: width == null ? 0 : 10),
       child: SizedBox(
-        width: 100,
+        width: width,
+        height: width == null ? 104 : null,
         child: Material(
-          color: AppTheme.bg,
+          color: context.c.bg,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
             onTap: onTap,
@@ -402,7 +473,7 @@ class _ActivityCard extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppTheme.border),
+                border: Border.all(color: context.c.border),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
               child: Column(
@@ -411,7 +482,7 @@ class _ActivityCard extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: color.withOpacity(0.12),
+                      color: color.withValues(alpha: 0.12),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(icon, color: color, size: 20),
@@ -420,10 +491,10 @@ class _ActivityCard extends StatelessWidget {
                   Text(
                     label,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.textMain,
+                      color: context.c.textMain,
                       height: 1.2,
                     ),
                   ),
@@ -455,7 +526,7 @@ class _ListCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppTheme.bg,
+      color: context.c.bg,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
@@ -463,7 +534,7 @@ class _ListCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppTheme.border),
+            border: Border.all(color: context.c.border),
           ),
           child: ListTile(
             contentPadding:
@@ -471,28 +542,28 @@ class _ListCard extends StatelessWidget {
             leading: Container(
               padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
+                color: color.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon, color: color, size: 20),
             ),
             title: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 14,
-                color: AppTheme.textMain,
+                color: context.c.textMain,
               ),
             ),
             subtitle: Text(
               subtitle,
-              style: const TextStyle(
-                color: AppTheme.textSub,
+              style: TextStyle(
+                color: context.c.textSub,
                 fontSize: 12,
               ),
             ),
-            trailing: const Icon(Icons.arrow_forward_ios,
-                size: 14, color: AppTheme.textSub),
+            trailing: Icon(Icons.arrow_forward_ios,
+                size: 14, color: context.c.textSub),
           ),
         ),
       ),

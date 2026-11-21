@@ -1,14 +1,19 @@
-// lib/presentation/screens/meetings/meetings_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/providers/role_provider.dart';
-import '../../../data/models/meeting.dart';
-import '../../../data/services/meeting_service.dart';
-import '../../../data/services/chat_service.dart';
 
-// ── Providers ─────────────────────────────────────────────────
+import '../../../core/providers/role_provider.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive.dart';
+import '../../../data/models/meeting.dart';
+import '../../../data/services/auth_service.dart';
+import '../../../data/services/chat_service.dart';
+import '../../../data/services/meeting_service.dart';
+import '../../widgets/action_buttons.dart';
+import '../../widgets/common.dart';
+
+// Providers
 final _myMeetingsProvider = FutureProvider.autoDispose<List<Meeting>>(
   (_) => MeetingService().getMyMeetings(),
 );
@@ -17,7 +22,7 @@ final _shelterMeetingsProvider = FutureProvider.autoDispose<List<Meeting>>(
   (_) => MeetingService().getShelterMeetings(),
 );
 
-// ── Screen ────────────────────────────────────────────────────
+// Screen
 class MeetingsScreen extends ConsumerStatefulWidget {
   const MeetingsScreen({super.key});
 
@@ -30,6 +35,7 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen>
   late TabController _tabController;
 
   // WebSocket — escucha cambios de estado en las citas del adoptante
+  late final _chats = ChatService();
   RealtimeChannel? _meetingChannel;
   // WebSocket — escucha nuevas citas que llegan al refugio
   RealtimeChannel? _shelterChannel;
@@ -47,7 +53,7 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen>
         profile?.isShelter == true || profile?.isAdmin == true;
 
     // Adoptante: recibe actualizaciones cuando el refugio cambia el estado
-    _meetingChannel = ChatService().subscribeToMeetingStatus(
+    _meetingChannel = _chats.subscribeToMeetingStatus(
       (meetingId, newStatus) {
         if (mounted) ref.invalidate(_myMeetingsProvider);
       },
@@ -55,7 +61,7 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen>
 
     // Refugio/Admin: recibe nuevas citas en tiempo real
     if (isShelterOrAdmin) {
-      final myId = Supabase.instance.client.auth.currentUser?.id;
+      final myId = AuthService().currentUser?.id;
       if (myId != null) {
         _shelterChannel = Supabase.instance.client
             .channel('shelter_meetings:$myId')
@@ -75,8 +81,8 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen>
   @override
   void dispose() {
     _tabController.dispose();
-    _meetingChannel?.unsubscribe();
-    _shelterChannel?.unsubscribe();
+    _chats.closeChannel(_meetingChannel);
+    _chats.closeChannel(_shelterChannel);
     super.dispose();
   }
 
@@ -99,20 +105,23 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen>
               )
             : null,
       ),
-      body: isShelterOrAdmin
-          ? TabBarView(
-              controller: _tabController,
-              children: const [
-                _MyMeetingsTab(),
-                _ShelterMeetingsTab(),
-              ],
-            )
-          : const _MyMeetingsTab(),
+      body: R.constrain(
+        isShelterOrAdmin
+            ? TabBarView(
+                controller: _tabController,
+                children: const [
+                  _MyMeetingsTab(),
+                  _ShelterMeetingsTab(),
+                ],
+              )
+            : const _MyMeetingsTab(),
+        maxWidth: 900,
+      ),
     );
   }
 }
 
-// ── Tab Adoptante ─────────────────────────────────────────────
+// Tab Adoptante
 class _MyMeetingsTab extends ConsumerWidget {
   const _MyMeetingsTab();
 
@@ -125,7 +134,7 @@ class _MyMeetingsTab extends ConsumerWidget {
       error: (e, _) => Center(child: Text('Error: $e')),
       data: (meetings) {
         if (meetings.isEmpty) {
-          return const _EmptyState(
+          return const EmptyState(
             icon: Icons.event_outlined,
             title: 'Sin citas agendadas',
             subtitle:
@@ -185,7 +194,7 @@ class _MyMeetingsTab extends ConsumerWidget {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: ctx.c.danger),
             child: const Text('Sí, cancelar',
                 style: TextStyle(color: Colors.white)),
           ),
@@ -212,7 +221,7 @@ class _MyMeetingsTab extends ConsumerWidget {
   }
 }
 
-// ── Tab Refugio ───────────────────────────────────────────────
+// Tab Refugio
 class _ShelterMeetingsTab extends ConsumerWidget {
   const _ShelterMeetingsTab();
 
@@ -225,7 +234,7 @@ class _ShelterMeetingsTab extends ConsumerWidget {
       error: (e, _) => Center(child: Text('Error: $e')),
       data: (meetings) {
         if (meetings.isEmpty) {
-          return const _EmptyState(
+          return const EmptyState(
             icon: Icons.inbox_outlined,
             title: 'Sin solicitudes',
             subtitle: 'Las citas que los adoptantes agenden aparecerán aquí.',
@@ -310,7 +319,7 @@ class _ShelterMeetingsTab extends ConsumerWidget {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: ctx.c.danger),
             child:
                 const Text('Rechazar', style: TextStyle(color: Colors.white)),
           ),
@@ -326,7 +335,7 @@ class _ShelterMeetingsTab extends ConsumerWidget {
   }
 }
 
-// ── Card de cita ──────────────────────────────────────────────
+// Card de cita
 class _MeetingCard extends StatelessWidget {
   final Meeting meeting;
   final bool isOwner;
@@ -344,18 +353,18 @@ class _MeetingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _statusColor(meeting.status);
+    final statusColor = _statusColor(context, meeting.status);
     final fmt = DateFormat('EEE d MMM, HH:mm', 'es');
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.c.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: context.c.border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: context.c.shadow,
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -370,15 +379,12 @@ class _MeetingCard extends StatelessWidget {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: meeting.petImageUrl != null
-                      ? Image.network(
-                          meeting.petImageUrl!,
-                          width: 60,
-                          height: 60,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => _petPlaceholder(),
-                        )
-                      : _petPlaceholder(),
+                  child: RemoteImage(
+                    url: meeting.petImageUrl,
+                    width: 60,
+                    height: 60,
+                    placeholderIconSize: 30,
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -395,27 +401,27 @@ class _MeetingCard extends StatelessWidget {
                       if (isOwner && meeting.shelterName != null)
                         Text(
                           meeting.shelterName!,
-                          style: const TextStyle(
-                              color: Colors.grey, fontSize: 13),
+                          style: TextStyle(
+                              color: context.c.textSub, fontSize: 13),
                         ),
                       if (!isOwner)
                         Text(
                           meeting.userName ??
                               meeting.userEmail ??
                               'Adoptante',
-                          style: const TextStyle(
-                              color: Colors.grey, fontSize: 13),
+                          style: TextStyle(
+                              color: context.c.textSub, fontSize: 13),
                         ),
                       const SizedBox(height: 6),
                       Row(
                         children: [
                           Icon(Icons.schedule,
-                              size: 14, color: Colors.grey.shade500),
+                              size: 14, color: context.c.textSub),
                           const SizedBox(width: 4),
                           Text(
                             fmt.format(meeting.scheduledAt),
-                            style: const TextStyle(
-                                fontSize: 13, color: Colors.black87),
+                            style: TextStyle(
+                                fontSize: 13, color: context.c.textMain),
                           ),
                         ],
                       ),
@@ -426,7 +432,7 @@ class _MeetingCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: statusColor.withOpacity(0.12),
+                    color: statusColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
@@ -444,12 +450,12 @@ class _MeetingCard extends StatelessWidget {
 
           // Notas del adoptante
           if (meeting.notes != null && meeting.notes!.isNotEmpty)
-            _noteRow(Icons.notes_outlined, meeting.notes!, Colors.grey),
+            _noteRow(Icons.notes_outlined, meeting.notes!, context.c.textSub),
 
           // Nota del refugio (rechazo)
           if (meeting.adminNote != null && meeting.adminNote!.isNotEmpty)
             _noteRow(
-                Icons.info_outline, meeting.adminNote!, Colors.red.shade300),
+                Icons.info_outline, meeting.adminNote!, context.c.danger),
 
           // Banner confirmada (solo para el adoptante)
           if (meeting.isConfirmed && isOwner)
@@ -457,19 +463,19 @@ class _MeetingCard extends StatelessWidget {
               margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFFE8F5E9),
+                color: context.c.surface,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Row(
+              child: Row(
                 children: [
                   Icon(Icons.check_circle,
-                      color: Color(0xFF2D6A4F), size: 18),
-                  SizedBox(width: 8),
+                      color: context.c.success, size: 18),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '¡Cita confirmada! El refugio te espera en la fecha indicada.',
                       style: TextStyle(
-                          color: Color(0xFF2D6A4F), fontSize: 13),
+                          color: context.c.success, fontSize: 13),
                     ),
                   ),
                 ],
@@ -480,42 +486,38 @@ class _MeetingCard extends StatelessWidget {
           if (meeting.isPending && (onCancel != null || onConfirm != null))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              child: Row(
+              child: ActionButtons(
                 children: [
                   if (isOwner && onCancel != null)
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: onCancel,
-                        icon: const Icon(Icons.cancel_outlined, size: 16),
-                        label: const Text('Cancelar'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red,
-                          side: const BorderSide(color: Colors.red),
-                        ),
+                    OutlinedButton.icon(
+                      onPressed: onCancel,
+                      icon: const Icon(Icons.cancel_outlined, size: 17),
+                      label: const Text('Cancelar',
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.c.danger,
+                        side: BorderSide(color: context.c.danger),
                       ),
                     ),
                   if (!isOwner) ...[
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: onReject,
-                        icon: const Icon(Icons.close, size: 16),
-                        label: const Text('Rechazar'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red,
-                          side: const BorderSide(color: Colors.red),
-                        ),
+                    OutlinedButton.icon(
+                      onPressed: onReject,
+                      icon: const Icon(Icons.close, size: 17),
+                      label: const Text('Rechazar',
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.c.danger,
+                        side: BorderSide(color: context.c.danger),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: onConfirm,
-                        icon: const Icon(Icons.check, size: 16),
-                        label: const Text('Confirmar'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2D6A4F),
-                          foregroundColor: Colors.white,
-                        ),
+                    ElevatedButton.icon(
+                      onPressed: onConfirm,
+                      icon: const Icon(Icons.check, size: 17),
+                      label: const Text('Confirmar',
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: context.c.ink,
+                        foregroundColor: context.c.onAccent,
                       ),
                     ),
                   ],
@@ -543,22 +545,16 @@ class _MeetingCard extends StatelessWidget {
     );
   }
 
-  Widget _petPlaceholder() => Container(
-        width: 60,
-        height: 60,
-        color: const Color(0xFFF5F5F5),
-        child: const Icon(Icons.pets, color: Colors.grey, size: 30),
-      );
-
-  Color _statusColor(String status) => switch (status) {
-        'confirmed' => const Color(0xFF2D6A4F),
-        'rejected'  => Colors.red,
-        'cancelled' => Colors.grey,
-        _           => const Color(0xFFFF9800),
+  Color _statusColor(BuildContext context, String status) =>
+      switch (status) {
+        'confirmed' => context.c.success,
+        'rejected'  => context.c.danger,
+        'cancelled' => context.c.textSub,
+        _           => context.c.warning,
       };
 }
 
-// ── Section header ────────────────────────────────────────────
+// Section header
 class _SectionHeader extends StatelessWidget {
   final String text;
   const _SectionHeader(this.text);
@@ -569,43 +565,11 @@ class _SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Text(
         text,
-        style: const TextStyle(
-            fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey),
+        style: TextStyle(
+            fontSize: 13, fontWeight: FontWeight.w600, color: context.c.textSub),
       ),
     );
   }
 }
 
-// ── Empty state ───────────────────────────────────────────────
-class _EmptyState extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  const _EmptyState(
-      {required this.icon, required this.title, required this.subtitle});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 72, color: Colors.grey.shade300),
-            const SizedBox(height: 20),
-            Text(title,
-                style: const TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.bold),
-                textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            Text(subtitle,
-                style:
-                    const TextStyle(color: Colors.grey, fontSize: 14),
-                textAlign: TextAlign.center),
-          ],
-        ),
-      ),
-    );
-  }
-}
+// Empty state

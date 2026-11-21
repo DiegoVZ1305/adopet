@@ -1,6 +1,9 @@
-// lib/presentation/widgets/pet_card.dart
 import 'package:flutter/material.dart';
+
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/pet_labels.dart';
 import '../../data/models/pet.dart';
+import 'common.dart';
 
 class PetCard extends StatelessWidget {
   final Pet pet;
@@ -11,10 +14,10 @@ class PetCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: context.c.card,
       borderRadius: BorderRadius.circular(16),
       elevation: 3,
-      shadowColor: Colors.black.withOpacity(0.1),
+      shadowColor: context.c.shadow,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
@@ -22,21 +25,17 @@ class PetCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Imagen
-            ClipRRect(
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(16)),
-              child: AspectRatio(
-                aspectRatio: 1,
+            Expanded(
+              child: ClipRRect(
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(16)),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    pet.imageUrl != null
-                        ? Image.network(
-                            pet.imageUrl!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => _placeholder(),
-                          )
-                        : _placeholder(),
+                    RemoteImage(
+                      url: pet.imageUrl,
+                      placeholderIconSize: 48,
+                    ),
                     // Overlay semitransparente + badge cuando está adoptado
                     if (pet.isAdopted) ...[
                       const ColoredBox(color: Color(0x66000000)),
@@ -79,31 +78,32 @@ class PetCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      Text(pet.speciesEmoji,
-                          style: const TextStyle(fontSize: 16)),
+                      Icon(PetLabels.speciesIcon(pet.species),
+                          size: 15, color: context.c.textSub),
                     ],
                   ),
                   const SizedBox(height: 2),
                   if (pet.breed != null)
                     Text(
                       pet.breed!,
-                      style: const TextStyle(color: Colors.grey, fontSize: 12),
+                      style: TextStyle(color: context.c.textSub, fontSize: 12),
                       overflow: TextOverflow.ellipsis,
                     ),
                   const SizedBox(height: 6),
-                  Row(
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
                     children: [
                       _Tag(
                         label: pet.ageLabel,
-                        color: const Color(0xFFFF6B35),
+                        color: context.c.primary,
                       ),
-                      const SizedBox(width: 6),
                       if (pet.gender != null)
                         _Tag(
-                          label: pet.gender == 'male' ? 'Macho' : 'Hembra',
+                          label: PetLabels.gender(pet.gender),
                           color: pet.gender == 'male'
-                              ? const Color(0xFF2196F3)
-                              : const Color(0xFFE91E8C),
+                              ? context.c.ink
+                              : context.c.primary,
                         ),
                     ],
                   ),
@@ -115,13 +115,6 @@ class PetCard extends StatelessWidget {
       ),
     );
   }
-
-  Widget _placeholder() => Container(
-        color: const Color(0xFFF5F5F5),
-        child: const Center(
-          child: Icon(Icons.pets, size: 48, color: Colors.grey),
-        ),
-      );
 }
 
 class _Tag extends StatelessWidget {
@@ -135,7 +128,7 @@ class _Tag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(

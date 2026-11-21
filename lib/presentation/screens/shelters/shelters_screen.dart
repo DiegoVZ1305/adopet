@@ -1,11 +1,12 @@
-// lib/presentation/screens/shelters/shelters_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive.dart';
-import '../../../data/services/shelter_service.dart';
 import '../../../data/models/shelter.dart';
+import '../../../data/services/shelter_service.dart';
+import '../../widgets/common.dart';
 import '../../widgets/shelter_card.dart';
-import '../../../core/theme/app_theme.dart';
 
 final _sheltersProvider = FutureProvider.autoDispose<List<Shelter>>((ref) {
   return ShelterService().getSheltersWithPetCount();
@@ -32,7 +33,7 @@ class _SheltersScreenState extends ConsumerState<SheltersScreen> {
     final asyncShelters = ref.watch(_sheltersProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F8F8),
+      backgroundColor: context.c.surface,
       appBar: AppBar(
         title: const Text('Refugios'),
         actions: [
@@ -45,7 +46,7 @@ class _SheltersScreenState extends ConsumerState<SheltersScreen> {
       ),
       body: Column(
         children: [
-          // ── Barra de búsqueda ──────────────────────────
+          // Barra de búsqueda
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
@@ -75,27 +76,15 @@ class _SheltersScreenState extends ConsumerState<SheltersScreen> {
             ),
           ),
 
-          // ── Lista ────────────────────────────────────
+          // Lista
           Expanded(
             child: asyncShelters.when(
               loading: () =>
                   const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.error_outline,
-                        size: 48, color: Colors.red),
-                    const SizedBox(height: 12),
-                    Text('Error al cargar refugios',
-                        style: TextStyle(color: Colors.grey.shade600)),
-                    const SizedBox(height: 8),
-                    ElevatedButton(
-                      onPressed: () => ref.invalidate(_sheltersProvider),
-                      child: const Text('Reintentar'),
-                    ),
-                  ],
-                ),
+              error: (e, _) => ErrorState(
+                title: 'Error al cargar refugios',
+                message: '$e',
+                onRetry: () => ref.invalidate(_sheltersProvider),
               ),
               data: (shelters) {
                 final filtered = _query.isEmpty
@@ -117,14 +106,14 @@ class _SheltersScreenState extends ConsumerState<SheltersScreen> {
                               ? Icons.home_work_outlined
                               : Icons.search_off,
                           size: 64,
-                          color: Colors.grey,
+                          color: context.c.textSub,
                         ),
                         const SizedBox(height: 12),
                         Text(
                           _query.isEmpty
                               ? 'No hay refugios registrados'
                               : 'Sin resultados para "$_query"',
-                          style: const TextStyle(color: Colors.grey),
+                          style: TextStyle(color: context.c.textSub),
                         ),
                       ],
                     ),
@@ -136,9 +125,9 @@ class _SheltersScreenState extends ConsumerState<SheltersScreen> {
                 return RefreshIndicator(
                   onRefresh: () async =>
                       ref.invalidate(_sheltersProvider),
-                  color: AppTheme.primary,
+                  color: context.c.primary,
                   child: cols > 1
-                      // ── Grid (tablet / desktop) ─────────────
+                      // Grid (tablet / desktop)
                       ? GridView.builder(
                           padding: const EdgeInsets.all(16),
                           gridDelegate:
@@ -152,7 +141,7 @@ class _SheltersScreenState extends ConsumerState<SheltersScreen> {
                           itemBuilder: (_, i) =>
                               ShelterCard(shelter: filtered[i]),
                         )
-                      // ── Lista (móvil) ───────────────────────
+                      // Lista (móvil)
                       : ListView.builder(
                           padding:
                               const EdgeInsets.fromLTRB(16, 4, 16, 24),

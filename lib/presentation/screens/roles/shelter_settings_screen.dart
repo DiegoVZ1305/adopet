@@ -1,12 +1,13 @@
-// lib/presentation/screens/roles/shelter_settings_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
-import '../../../core/theme/app_theme.dart';
+
+import '../../../core/theme/app_colors.dart';
 import '../../../data/models/shelter.dart';
 import '../../../data/services/shelter_service.dart';
+import '../../widgets/common.dart';
 import 'location_picker_screen.dart';
 
 final _myShelterProvider =
@@ -22,7 +23,7 @@ class ShelterSettingsScreen extends ConsumerStatefulWidget {
 
 class _ShelterSettingsScreenState
     extends ConsumerState<ShelterSettingsScreen> {
-  final _service   = ShelterService();
+  late final _service   = ShelterService();
   final _nameCtrl  = TextEditingController();
   final _descCtrl  = TextEditingController();
   final _addrCtrl  = TextEditingController();
@@ -159,7 +160,7 @@ class _ShelterSettingsScreenState
     asyncShelter.whenData((s) { if (s != null) _initFrom(s); });
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F8F8),
+      backgroundColor: context.c.surface,
       appBar: AppBar(
         title: const Text('Mi refugio'),
         actions: [
@@ -183,29 +184,30 @@ class _ShelterSettingsScreenState
       ),
       body: asyncShelter.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => _ErrorView(
-          error: '$e',
+        error: (e, _) => ErrorState(
+          title: 'Error al cargar el refugio',
+          message: '$e',
           onRetry: () => ref.invalidate(_myShelterProvider),
         ),
         data: (shelter) {
           if (shelter == null) {
-            return const Center(
+            return Center(
               child: Padding(
-                padding: EdgeInsets.all(32),
+                padding: const EdgeInsets.all(32),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.home_work_outlined, size: 64, color: Colors.grey),
-                    SizedBox(height: 16),
+                    Icon(Icons.home_work_outlined, size: 64, color: context.c.textSub),
+                    const SizedBox(height: 16),
                     Text(
                       'No tienes un refugio registrado.',
-                      style: TextStyle(fontSize: 16, color: Colors.grey),
+                      style: TextStyle(fontSize: 16, color: context.c.textSub),
                       textAlign: TextAlign.center,
                     ),
-                    SizedBox(height: 8),
+                    const SizedBox(height: 8),
                     Text(
                       'Solicita el rol de refugio desde el menú principal.',
-                      style: TextStyle(color: Colors.grey, fontSize: 13),
+                      style: TextStyle(color: context.c.textSub, fontSize: 13),
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -223,8 +225,8 @@ class _ShelterSettingsScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // ── Foto del refugio ────────────────────────
-                    _SectionLabel(icon: Icons.photo_camera, label: 'Foto del refugio'),
+                    // Foto del refugio
+                    const _SectionLabel(icon: Icons.photo_camera, label: 'Foto del refugio'),
                     const SizedBox(height: 10),
                     _UploadCard(
                       imageUrl: _imageUrl,
@@ -236,8 +238,8 @@ class _ShelterSettingsScreenState
 
                     const SizedBox(height: 24),
 
-                    // ── Información básica ──────────────────────
-                    _SectionLabel(icon: Icons.info_outline, label: 'Información'),
+                    // Información básica
+                    const _SectionLabel(icon: Icons.info_outline, label: 'Información'),
                     const SizedBox(height: 10),
                     _InfoCard(children: [
                       _FieldRow(
@@ -320,19 +322,17 @@ class _ShelterSettingsScreenState
 
                     const SizedBox(height: 24),
 
-                    // ── Ubicación en el mapa ─────────────────────
-                    _SectionLabel(
+                    // Ubicación en el mapa
+                    const _SectionLabel(
                         icon: Icons.map_outlined,
                         label: 'Ubicación en el mapa'),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Marca el punto exacto donde está tu refugio.',
-                      style: TextStyle(color: Colors.grey, fontSize: 13),
+                      style: TextStyle(color: context.c.textSub, fontSize: 13),
                     ),
                     const SizedBox(height: 10),
                     _InfoCard(children: [
-                      // Preview del mapa con tamaño explícito para evitar
-                      // "Cannot hit test a render box with no size"
                       if (_location != null)
                         SizedBox(
                           height: 150,
@@ -360,9 +360,9 @@ class _ShelterSettingsScreenState
                                       point: _location!,
                                       width: 40,
                                       height: 40,
-                                      child: const Icon(
+                                      child: Icon(
                                         Icons.location_pin,
-                                        color: AppTheme.primary,
+                                        color: context.c.primary,
                                         size: 40,
                                       ),
                                     ),
@@ -383,8 +383,8 @@ class _ShelterSettingsScreenState
                                     ? 'Lat: ${_location!.latitude.toStringAsFixed(5)}\n'
                                         'Lng: ${_location!.longitude.toStringAsFixed(5)}'
                                     : 'Sin ubicación configurada',
-                                style: const TextStyle(
-                                    color: Colors.grey, fontSize: 13),
+                                style: TextStyle(
+                                    color: context.c.textSub, fontSize: 13),
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -396,8 +396,8 @@ class _ShelterSettingsScreenState
                                   ? 'Cambiar'
                                   : 'Configurar'),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.primary,
-                                foregroundColor: Colors.white,
+                                backgroundColor: context.c.primary,
+                                foregroundColor: context.c.onAccent,
                                 minimumSize: Size.zero,
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 16, vertical: 10),
@@ -413,13 +413,13 @@ class _ShelterSettingsScreenState
 
                     const SizedBox(height: 24),
 
-                    // ── QR para donaciones ──────────────────────
-                    _SectionLabel(
+                    // QR para donaciones
+                    const _SectionLabel(
                         icon: Icons.qr_code, label: 'QR para donaciones'),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Sube el QR de tu banco o billetera para recibir donaciones directas.',
-                      style: TextStyle(color: Colors.grey, fontSize: 13),
+                      style: TextStyle(color: context.c.textSub, fontSize: 13),
                     ),
                     const SizedBox(height: 10),
                     _UploadCard(
@@ -433,8 +433,9 @@ class _ShelterSettingsScreenState
 
                     const SizedBox(height: 32),
 
-                    // ── Botón guardar ────────────────────────────
+                    // Botón guardar
                     SizedBox(
+                      width: double.infinity,
                       height: 52,
                       child: ElevatedButton.icon(
                         onPressed: _saving ? null : _save,
@@ -462,7 +463,7 @@ class _ShelterSettingsScreenState
   }
 }
 
-// ─── Widgets internos ─────────────────────────────────────────────
+// Widgets internos
 
 class _SectionLabel extends StatelessWidget {
   final IconData icon;
@@ -472,7 +473,7 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
         children: [
-          Icon(icon, size: 18, color: AppTheme.primary),
+          Icon(icon, size: 18, color: context.c.primary),
           const SizedBox(width: 8),
           Text(label,
               style: const TextStyle(
@@ -489,11 +490,11 @@ class _InfoCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.c.card,
           borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
+              color: context.c.shadow,
               blurRadius: 8,
               offset: const Offset(0, 3),
             ),
@@ -525,7 +526,7 @@ class _FieldRow extends StatelessWidget {
           children: [
             Padding(
               padding: EdgeInsets.only(top: top ? 14.0 : 0),
-              child: Icon(icon, size: 18, color: Colors.grey.shade400),
+              child: Icon(icon, size: 18, color: context.c.textSub),
             ),
             const SizedBox(width: 12),
             Expanded(child: child),
@@ -558,10 +559,10 @@ class _UploadCard extends StatelessWidget {
       height: height,
       width: double.infinity,
       child: Material(
-        color: Colors.white,
+        color: context.c.card,
         borderRadius: BorderRadius.circular(14),
         elevation: 2,
-        shadowColor: Colors.black.withValues(alpha: 0.08),
+        shadowColor: context.c.shadow,
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(14),
@@ -569,11 +570,11 @@ class _UploadCard extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                  color: AppTheme.primary.withValues(alpha: 0.25), width: 1.5),
+                  color: context.c.primary.withValues(alpha: 0.25), width: 1.5),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(13),
-              child: _body(),
+              child: _body(context),
             ),
           ),
         ),
@@ -581,7 +582,7 @@ class _UploadCard extends StatelessWidget {
     );
   }
 
-  Widget _body() {
+  Widget _body(BuildContext context) {
     if (busy) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -593,7 +594,7 @@ class _UploadCard extends StatelessWidget {
           Image.network(
             imageUrl!,
             fit: isQr ? BoxFit.contain : BoxFit.cover,
-            errorBuilder: (context, error, stack) => _placeholder(),
+            errorBuilder: (context, error, stack) => _placeholder(context),
           ),
           Positioned(
             bottom: 8,
@@ -602,7 +603,7 @@ class _UploadCard extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: Colors.black54,
+                color: context.c.textSub,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Row(
@@ -620,61 +621,27 @@ class _UploadCard extends StatelessWidget {
       );
     }
 
-    return _placeholder();
+    return _placeholder(context);
   }
 
-  Widget _placeholder() => Column(
+  Widget _placeholder(BuildContext context) => Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
             isQr ? Icons.qr_code_2 : Icons.add_photo_alternate_outlined,
             size: 52,
-            color: AppTheme.primary.withValues(alpha: 0.35),
+            color: context.c.primary.withValues(alpha: 0.35),
           ),
           const SizedBox(height: 10),
           Text(hint,
-              style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
+              style: TextStyle(color: context.c.textSub, fontSize: 13),
               textAlign: TextAlign.center),
           const SizedBox(height: 4),
           Text('Toca para seleccionar',
               style: TextStyle(
-                  color: AppTheme.primary.withValues(alpha: 0.6),
+                  color: context.c.primary.withValues(alpha: 0.6),
                   fontSize: 12)),
         ],
       );
 }
 
-class _ErrorView extends StatelessWidget {
-  final String error;
-  final VoidCallback onRetry;
-  const _ErrorView({required this.error, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.error_outline, size: 56, color: Colors.red),
-              const SizedBox(height: 16),
-              const Text('Error al cargar el refugio',
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 8),
-              Text(error,
-                  style: const TextStyle(color: Colors.grey, fontSize: 13),
-                  textAlign: TextAlign.center,
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
-              ),
-            ],
-          ),
-        ),
-      );
-}

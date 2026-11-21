@@ -1,4 +1,3 @@
-// lib/data/models/user_profile.dart
 class UserProfile {
   final String id;
   final String? fullName;
@@ -21,6 +20,30 @@ class UserProfile {
         role:      json['role'] as String? ?? 'adoptante',
         createdAt: DateTime.parse(json['created_at'] as String),
       );
+
+  UserProfile copyWith({
+    String? fullName,
+    String? avatarUrl,
+    String? role,
+  }) =>
+      UserProfile(
+        id:        id,
+        fullName:  fullName ?? this.fullName,
+        avatarUrl: avatarUrl ?? this.avatarUrl,
+        role:      role ?? this.role,
+        createdAt: createdAt,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is UserProfile &&
+      other.id == id &&
+      other.role == role &&
+      other.fullName == fullName &&
+      other.avatarUrl == avatarUrl;
+
+  @override
+  int get hashCode => Object.hash(id, role, fullName, avatarUrl);
 
   bool get isAdoptante    => role == 'adoptante';
   bool get isShelter      => role == 'refugio';

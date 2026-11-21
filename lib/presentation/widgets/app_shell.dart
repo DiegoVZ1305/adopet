@@ -1,13 +1,8 @@
-// lib/presentation/widgets/app_shell.dart
-//
-// Shell responsivo:
-//   ≥ 720 px → NavigationRail compacto en la izquierda
-//   ≥ 1100 px → NavigationRail extendido (con texto)
-//   < 720 px  → NavigationBar en la parte inferior
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/theme/app_theme.dart';
+
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/responsive.dart';
 
 class AppShell extends StatelessWidget {
   final Widget child;
@@ -19,7 +14,7 @@ class AppShell extends StatelessWidget {
     required this.location,
   });
 
-  // ── Destinos de navegación ─────────────────────────────────────
+  // Destinos de navegación
   static const _items = [
     _NavItem('/home',     Icons.home_outlined,      Icons.home,         'Inicio'),
     _NavItem('/pets',     Icons.pets_outlined,       Icons.pets,         'Mascotas'),
@@ -38,59 +33,44 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final w        = MediaQuery.sizeOf(context).width;
-    final isWide   = w >= 720;
-    final extended = w >= 1100;
+    final extended = R.isDesktop(context);
     final idx      = _selectedIndex;
 
-    if (isWide) {
-      // ── Desktop / Tablet ──────────────────────────────────────
+    if (R.isWide(context)) {
+      // Desktop / Tablet
       return Scaffold(
         body: Row(
           children: [
             NavigationRail(
               extended:      extended,
+              minWidth:      76,
+              minExtendedWidth: 212,
               selectedIndex: idx,
               onDestinationSelected: (i) => context.go(_items[i].path),
-              backgroundColor: AppTheme.bg,
-              indicatorColor: AppTheme.primary.withOpacity(0.13),
-              selectedIconTheme: const IconThemeData(color: AppTheme.primary),
-              unselectedIconTheme: const IconThemeData(
-                  color: AppTheme.textSub, size: 22),
-              selectedLabelTextStyle: const TextStyle(
-                color: AppTheme.primary,
-                fontWeight: FontWeight.w600,
-                fontSize: 12,
-              ),
-              unselectedLabelTextStyle: const TextStyle(
-                color: AppTheme.textSub,
-                fontSize: 12,
-              ),
               labelType: extended
                   ? NavigationRailLabelType.none
                   : NavigationRailLabelType.all,
               // Logo como leading del rail
               leading: Padding(
-                padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
+                padding: const EdgeInsets.fromLTRB(0, 18, 0, 12),
                 child: extended
                     ? Row(
-                        children: const [
-                          SizedBox(width: 8),
-                          Icon(Icons.pets, color: AppTheme.primary, size: 22),
-                          SizedBox(width: 10),
+                        children: [
+                          const SizedBox(width: 4),
+                          const _Logo(),
+                          const SizedBox(width: 10),
                           Text(
-                            'AdoptaPet',
+                            'AdoPet',
                             style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textMain,
-                              fontSize: 16,
-                              letterSpacing: -0.3,
+                              fontWeight: FontWeight.w800,
+                              color: context.c.textMain,
+                              fontSize: 17,
+                              letterSpacing: -0.4,
                             ),
                           ),
                         ],
                       )
-                    : const Icon(Icons.pets,
-                        color: AppTheme.primary, size: 24),
+                    : const _Logo(),
               ),
               destinations: _items
                   .map((n) => NavigationRailDestination(
@@ -101,35 +81,50 @@ class AppShell extends StatelessWidget {
                   .toList(),
             ),
             VerticalDivider(
-                width: 1, thickness: 1, color: AppTheme.border),
+                width: 1, thickness: 1, color: context.c.border),
             Expanded(child: child),
           ],
         ),
       );
     }
 
-    // ── Móvil ─────────────────────────────────────────────────────
+    // Móvil
     return Scaffold(
       body: child,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: idx,
-        onDestinationSelected: (i) => context.go(_items[i].path),
-        backgroundColor:    AppTheme.bg,
-        surfaceTintColor:   Colors.transparent,
-        indicatorColor:     AppTheme.primary.withOpacity(0.13),
-        height:             60,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: _items
-            .map((n) => NavigationDestination(
-                  icon:         Icon(n.icon, size: 22),
-                  selectedIcon: Icon(n.selectedIcon,
-                      size: 22, color: AppTheme.primary),
-                  label: n.label,
-                ))
-            .toList(),
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: context.c.border)),
+        ),
+        child: NavigationBar(
+          selectedIndex: idx,
+          onDestinationSelected: (i) => context.go(_items[i].path),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          destinations: _items
+              .map((n) => NavigationDestination(
+                    icon:         Icon(n.icon),
+                    selectedIcon: Icon(n.selectedIcon),
+                    label:        n.label,
+                  ))
+              .toList(),
+        ),
       ),
     );
   }
+}
+
+/// Marca de la app en el rail: cuadrado naranja con la huella en blanco.
+class _Logo extends StatelessWidget {
+  const _Logo();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          color: context.c.primary,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: const Icon(Icons.pets, color: Colors.white, size: 19),
+      );
 }
 
 class _NavItem {

@@ -20,21 +20,50 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.adoptapet"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        // Google Play rechaza cualquier applicationId que empiece por
+        // "com.example". Se puede sobrescribir sin tocar el archivo:
+        //   flutter build appbundle -Pandroid.applicationId=tu.dominio.app
+        applicationId = (project.findProperty("android.applicationId") as String?)
+            ?: "com.adoptapet.app"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    val releaseKeystore = providers.environmentVariable("ADOPET_KEYSTORE_PATH").orNull
+    if (releaseKeystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = providers.environmentVariable("ADOPET_KEYSTORE_PASSWORD").orNull
+            keyAlias = providers.environmentVariable("ADOPET_KEY_ALIAS").orNull
+            keyPassword = providers.environmentVariable("ADOPET_KEY_PASSWORD").orNull
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (releaseKeystore != null) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                // Sin keystore el APK sale SIN FIRMAR y no se puede instalar
+                // ni subir. Antes pasaba en silencio y el CI archivaba un
+                // artefacto inservible.
+                logger.warn(
+                    "AVISO: ADOPET_KEYSTORE_PATH no esta definida. " +
+                    "La compilacion de release quedara sin firmar."
+                )
+            }
+
+            // R8: reduce el tamano del APK y ofusca. Importante aqui porque
+            // las claves inyectadas con --dart-define quedan dentro del
+            // binario y sin ofuscar se extraen con un simple "strings".
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 }

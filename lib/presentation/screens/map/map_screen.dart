@@ -1,16 +1,19 @@
-// lib/presentation/screens/map/map_screen.dart
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_map_cancellable_tile_provider/flutter_map_cancellable_tile_provider.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../data/models/shelter.dart';
 import '../../../data/services/shelter_service.dart';
+import '../../widgets/action_buttons.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -19,11 +22,9 @@ class MapScreen extends StatefulWidget {
 }
 
 class _MapScreenState extends State<MapScreen> {
-  // Obtén tu clave gratuita en https://openrouteservice.org
-  static const _orsApiKey =
-      'eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6IjE3NmY1NTFmOGQ5MDM3ZjU3NDA1NGM4MTUxNGUyYWU0YjgyNjAzMmRkOThkNDA2ZDIxMDA5MGJmIiwiaCI6Im11cm11cjY0In0=';
+  static const _orsApiKey = String.fromEnvironment('ORS_API_KEY');
 
-  final _shelterService = ShelterService();
+  late final _shelterService = ShelterService();
   final _mapController  = MapController();
 
   // Datos
@@ -50,7 +51,7 @@ class _MapScreenState extends State<MapScreen> {
     if (mounted) setState(() => _shelters = data);
   }
 
-  // ── Filtrado ──────────────────────────────────────────────────────
+  // Filtrado
 
   List<Shelter> get _visibleShelters {
     return _shelters.where((s) {
@@ -108,22 +109,24 @@ class _MapScreenState extends State<MapScreen> {
         desiredAccuracy: LocationAccuracy.medium,
         timeLimit: const Duration(seconds: 8),
       );
+      if (!mounted) return;
       setState(() {
         _userPos     = pos;
         _kmFilter    = km;
         _fetchingPos = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _fetchingPos = false);
       _snack('No se pudo obtener tu ubicación');
     }
   }
 
-  // ── Routing ───────────────────────────────────────────────────────
+  // Routing
 
   Future<void> _getRoute(Shelter shelter) async {
-    if (_orsApiKey == 'TU_API_KEY_AQUI') {
-      _snack('Configura tu API key de OpenRouteService en map_screen.dart');
+    if (_orsApiKey.isEmpty) {
+      _snack('La función de rutas todavía no está configurada');
       return;
     }
 
@@ -135,6 +138,7 @@ class _MapScreenState extends State<MapScreen> {
 
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!mounted) return;
       if (!serviceEnabled) {
         setState(() => _loadingRoute = false);
         _showLocationServiceDialog();
@@ -145,6 +149,7 @@ class _MapScreenState extends State<MapScreen> {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
+      if (!mounted) return;
       if (permission == LocationPermission.deniedForever) {
         _snack('Activa los permisos de ubicación en Configuración');
         setState(() => _loadingRoute = false);
@@ -163,8 +168,9 @@ class _MapScreenState extends State<MapScreen> {
           timeLimit: const Duration(seconds: 10),
         );
       } on TimeoutException {
+        if (!mounted) return;
         _snack('No se pudo obtener tu ubicación');
-        if (mounted) setState(() => _loadingRoute = false);
+        setState(() => _loadingRoute = false);
         return;
       }
 
@@ -263,8 +269,8 @@ class _MapScreenState extends State<MapScreen> {
               await Geolocator.openLocationSettings();
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFF6B35),
-              foregroundColor: Colors.white,
+              backgroundColor: ctx.c.primary,
+              foregroundColor: ctx.c.onAccent,
             ),
             child: const Text('Abrir ajustes'),
           ),
@@ -279,7 +285,7 @@ class _MapScreenState extends State<MapScreen> {
         .showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  // ── Build ─────────────────────────────────────────────────────────
+  // Build
 
   @override
   Widget build(BuildContext context) {
@@ -293,7 +299,7 @@ class _MapScreenState extends State<MapScreen> {
       ),
       body: Stack(
         children: [
-          // ── Mapa ──────────────────────────────────────────────
+          // Mapa
           Positioned.fill(
             child: FlutterMap(
               mapController: _mapController,
@@ -308,6 +314,9 @@ class _MapScreenState extends State<MapScreen> {
                     urlTemplate:
                         'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                     userAgentPackageName: 'com.adoptapet.app',
+                    // Cancela la descarga de los tiles que salen de pantalla
+                    // al desplazar; sin esto cada uno saltaba como excepcion.
+                    tileProvider: CancellableNetworkTileProvider(),
                   ),
                 ),
 
@@ -317,7 +326,7 @@ class _MapScreenState extends State<MapScreen> {
                     polylines: [
                       Polyline(
                         points: _routePoints,
-                        color: const Color(0xFF2563EB),
+                        color: context.c.ink,
                         strokeWidth: 5,
                       ),
                     ],
@@ -333,13 +342,13 @@ class _MapScreenState extends State<MapScreen> {
                         width: 20, height: 20,
                         child: Container(
                           decoration: BoxDecoration(
-                            color: const Color(0xFF2563EB),
+                            color: context.c.ink,
                             shape: BoxShape.circle,
                             border:
                                 Border.all(color: Colors.white, width: 2.5),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.3),
+                                color: context.c.shadow,
                                 blurRadius: 6,
                               ),
                             ],
@@ -364,14 +373,14 @@ class _MapScreenState extends State<MapScreen> {
                           duration: const Duration(milliseconds: 200),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? const Color(0xFFFF6B35)
+                                ? context.c.primary
                                 : Colors.white,
                             shape: BoxShape.circle,
                             border: Border.all(
-                                color: const Color(0xFFFF6B35), width: 2.5),
+                                color: context.c.primary, width: 2.5),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.2),
+                                color: context.c.shadow,
                                 blurRadius: 6,
                                 offset: const Offset(0, 3),
                               ),
@@ -381,7 +390,7 @@ class _MapScreenState extends State<MapScreen> {
                             Icons.pets,
                             color: isSelected
                                 ? Colors.white
-                                : const Color(0xFFFF6B35),
+                                : context.c.primary,
                             size: isSelected ? 28 : 22,
                           ),
                         ),
@@ -393,7 +402,7 @@ class _MapScreenState extends State<MapScreen> {
             ),
           ),
 
-          // ── Barra de búsqueda + chips (oculta cuando hay ruta activa) ─
+          // Barra de búsqueda + chips (oculta cuando hay ruta activa)
           if (_routeInfo == null)
             Positioned(
               top: 12, left: 16, right: 16,
@@ -404,11 +413,11 @@ class _MapScreenState extends State<MapScreen> {
                   // Barra de búsqueda
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: context.c.card,
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.12),
+                          color: context.c.shadow,
                           blurRadius: 8,
                           offset: const Offset(0, 3),
                         ),
@@ -418,12 +427,12 @@ class _MapScreenState extends State<MapScreen> {
                       onChanged: (v) => setState(() => _searchText = v),
                       decoration: InputDecoration(
                         hintText: 'Buscar refugio por nombre o dirección...',
-                        prefixIcon: const Icon(Icons.search,
-                            color: Colors.grey, size: 20),
+                        prefixIcon: Icon(Icons.search,
+                            color: context.c.textSub, size: 20),
                         suffixIcon: _searchText.isNotEmpty
                             ? IconButton(
-                                icon: const Icon(Icons.close,
-                                    size: 18, color: Colors.grey),
+                                icon: Icon(Icons.close,
+                                    size: 18, color: context.c.textSub),
                                 onPressed: () =>
                                     setState(() => _searchText = ''),
                               )
@@ -478,7 +487,7 @@ class _MapScreenState extends State<MapScreen> {
                       decoration: BoxDecoration(
                         color: visible.isEmpty
                             ? Colors.red.withValues(alpha: 0.1)
-                            : const Color(0xFFFF6B35).withValues(alpha: 0.1),
+                            : context.c.primary.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
@@ -489,8 +498,8 @@ class _MapScreenState extends State<MapScreen> {
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: visible.isEmpty
-                              ? Colors.red
-                              : const Color(0xFFFF6B35),
+                              ? context.c.danger
+                              : context.c.primary,
                         ),
                       ),
                     ),
@@ -499,7 +508,7 @@ class _MapScreenState extends State<MapScreen> {
               ),
             ),
 
-          // ── Banner de ruta calculada ───────────────────────────
+          // Banner de ruta calculada
           if (_routeInfo != null)
             Positioned(
               top: 12, left: 16, right: 16,
@@ -507,11 +516,11 @@ class _MapScreenState extends State<MapScreen> {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.c.card,
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.12),
+                      color: context.c.shadow,
                       blurRadius: 8,
                       offset: const Offset(0, 3),
                     ),
@@ -519,8 +528,8 @@ class _MapScreenState extends State<MapScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.directions_car,
-                        color: Color(0xFF2563EB), size: 20),
+                    Icon(Icons.directions_car,
+                        color: context.c.ink, size: 20),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -531,23 +540,26 @@ class _MapScreenState extends State<MapScreen> {
                     ),
                     GestureDetector(
                       onTap: _clearRoute,
-                      child: const Icon(Icons.close,
-                          size: 18, color: Colors.grey),
+                      child: Icon(Icons.close,
+                          size: 18, color: context.c.textSub),
                     ),
                   ],
                 ),
               ),
             ),
 
-          // ── Panel inferior del refugio seleccionado ────────────
+          // Panel inferior del refugio seleccionado
           if (_selected != null && selectedVisible)
             Positioned(
               bottom: 0, left: 0, right: 0,
-              child: _ShelterPanel(
-                shelter:      _selected!,
-                loadingRoute: _loadingRoute,
-                onClose:      _deselectShelter,
-                onRoute:      () => _getRoute(_selected!),
+              child: R.constrain(
+                _ShelterPanel(
+                  shelter:      _selected!,
+                  loadingRoute: _loadingRoute,
+                  onClose:      _deselectShelter,
+                  onRoute:      () => _getRoute(_selected!),
+                ),
+                maxWidth: 760,
               ),
             ),
         ],
@@ -556,7 +568,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 }
 
-// ── Chip de filtro ────────────────────────────────────────────────
+// Chip de filtro
 
 class _FilterChip extends StatelessWidget {
   final String   label;
@@ -581,11 +593,11 @@ class _FilterChip extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFF6B35) : Colors.white,
+          color: selected ? context.c.primary : Colors.white,
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.1),
+              color: context.c.shadow,
               blurRadius: 4,
               offset: const Offset(0, 2),
             ),
@@ -595,16 +607,16 @@ class _FilterChip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (loading && !selected)
-              const SizedBox(
+              SizedBox(
                 width: 13, height: 13,
                 child: CircularProgressIndicator(
-                    strokeWidth: 2, color: Color(0xFFFF6B35)),
+                    strokeWidth: 2, color: context.c.primary),
               )
             else
               Icon(
                 selected ? Icons.check : icon,
                 size: 14,
-                color: selected ? Colors.white : Colors.grey.shade600,
+                color: selected ? Colors.white : context.c.textSub,
               ),
             const SizedBox(width: 6),
             Text(
@@ -612,7 +624,7 @@ class _FilterChip extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: selected ? Colors.white : Colors.black87,
+                color: selected ? Colors.white : context.c.textMain,
               ),
             ),
           ],
@@ -622,7 +634,7 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
-// ── Panel inferior ────────────────────────────────────────────────
+// Panel inferior
 
 class _ShelterPanel extends StatelessWidget {
   final Shelter      shelter;
@@ -640,10 +652,10 @@ class _ShelterPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 12)],
+      decoration: BoxDecoration(
+        color: context.c.card,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        boxShadow: [BoxShadow(color: context.c.textSub, blurRadius: 12)],
       ),
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
       child: Column(
@@ -655,7 +667,7 @@ class _ShelterPanel extends StatelessWidget {
             child: Container(
               width: 40, height: 4,
               decoration: BoxDecoration(
-                color: Colors.grey.shade300,
+                color: context.c.border,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -668,10 +680,10 @@ class _ShelterPanel extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF6B35).withValues(alpha: 0.1),
+                  color: context.c.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.pets, color: Color(0xFFFF6B35)),
+                child: Icon(Icons.pets, color: context.c.primary),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -683,8 +695,8 @@ class _ShelterPanel extends StatelessWidget {
                             fontWeight: FontWeight.bold, fontSize: 16)),
                     if (shelter.address != null)
                       Text(shelter.address!,
-                          style: const TextStyle(
-                              color: Colors.grey, fontSize: 13)),
+                          style: TextStyle(
+                              color: context.c.textSub, fontSize: 13)),
                   ],
                 ),
               ),
@@ -697,7 +709,7 @@ class _ShelterPanel extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               shelter.description!,
-              style: const TextStyle(color: Colors.grey, fontSize: 14),
+              style: TextStyle(color: context.c.textSub, fontSize: 14),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -705,67 +717,46 @@ class _ShelterPanel extends StatelessWidget {
 
           const SizedBox(height: 16),
 
-          // Botones
-          Row(
+          ActionButtons(
+            stackBelow: 640,
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () =>
-                      context.push('/donations', extra: shelter),
-                  icon: const Icon(Icons.volunteer_activism, size: 18),
-                  label: const Text('Donar'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFFF6B35),
-                    side: const BorderSide(color: Color(0xFFFF6B35)),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/donations', extra: shelter),
+                icon: const Icon(Icons.volunteer_activism, size: 18),
+                label: const Text('Donar',
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.c.primaryDeep,
+                  side: BorderSide(color: context.c.primary),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: loadingRoute
-                    ? const Center(
-                        child: SizedBox(
-                          width: 24, height: 24,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Color(0xFF2563EB)),
-                        ),
-                      )
-                    : OutlinedButton.icon(
-                        onPressed: onRoute,
-                        icon: const Icon(Icons.directions, size: 18),
-                        label: const Text('Cómo llegar'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF2563EB),
-                          side: const BorderSide(
-                              color: Color(0xFF2563EB)),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                          padding:
-                              const EdgeInsets.symmetric(vertical: 12),
-                        ),
+              loadingRoute
+                  ? OutlinedButton(
+                      onPressed: null,
+                      child: SizedBox(
+                        width: 20, height: 20,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: context.c.ink),
                       ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    onClose();
-                    context.push('/shelters/detail', extra: shelter);
-                  },
-                  icon: const Icon(Icons.arrow_forward, size: 18),
-                  label: const Text('Ver detalle'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF6B35),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
+                    )
+                  : OutlinedButton.icon(
+                      onPressed: onRoute,
+                      icon: const Icon(Icons.directions, size: 18),
+                      label: const Text('Cómo llegar',
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: context.c.ink,
+                        side: BorderSide(color: context.c.ink),
+                      ),
+                    ),
+              ElevatedButton.icon(
+                onPressed: () {
+                  onClose();
+                  context.push('/shelters/detail', extra: shelter);
+                },
+                icon: const Icon(Icons.arrow_forward, size: 18),
+                label: const Text('Ver detalle',
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ],
           ),

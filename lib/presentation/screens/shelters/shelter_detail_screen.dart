@@ -1,11 +1,12 @@
-// lib/presentation/screens/shelters/shelter_detail_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../data/models/shelter.dart';
+
+import '../../../core/theme/app_colors.dart';
 import '../../../data/models/pet.dart';
+import '../../../data/models/shelter.dart';
 import '../../../data/services/shelter_service.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../widgets/action_buttons.dart';
 import '../../widgets/pet_card.dart';
 
 final _shelterPetsProvider =
@@ -22,15 +23,15 @@ class ShelterDetailScreen extends ConsumerWidget {
     final asyncPets = ref.watch(_shelterPetsProvider(shelter.id));
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F8F8),
+      backgroundColor: context.c.surface,
       body: CustomScrollView(
         slivers: [
-          // ── App Bar con imagen / gradiente ──────────────
+          // App Bar con imagen / gradiente
           SliverAppBar(
             expandedHeight: 200,
             pinned: true,
-            backgroundColor: AppTheme.primary,
-            foregroundColor: Colors.white,
+            backgroundColor: context.c.ink,
+            foregroundColor: context.c.onAccent,
             flexibleSpace: FlexibleSpaceBar(
               title: Text(
                 shelter.name,
@@ -41,9 +42,9 @@ class ShelterDetailScreen extends ConsumerWidget {
                   ? Image.network(
                       shelter.imageUrl!,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _headerGradient(),
+                      errorBuilder: (_, _, _) => _headerGradient(context),
                     )
-                  : _headerGradient(),
+                  : _headerGradient(context),
             ),
             actions: [
               IconButton(
@@ -60,48 +61,31 @@ class ShelterDetailScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── Tarjeta info ─────────────────────────
+                  // Tarjeta info
                   _InfoCard(shelter: shelter),
                   const SizedBox(height: 20),
 
-                  // ── Botones principales ──────────────────
-                  Row(
+                  // Botones principales
+                  ActionButtons(
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => context.push('/map'),
-                          icon: const Icon(Icons.map_outlined),
-                          label: const Text('Ver en mapa'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.primary,
-                            side: const BorderSide(color: AppTheme.primary),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                        ),
+                      OutlinedButton.icon(
+                        onPressed: () => context.push('/map'),
+                        icon: const Icon(Icons.map_outlined, size: 19),
+                        label: const Text('Ver en mapa',
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () =>
-                              context.push('/donations', extra: shelter),
-                          icon: const Icon(Icons.volunteer_activism),
-                          label: const Text('Donar'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primary,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                        ),
+                      ElevatedButton.icon(
+                        onPressed: () =>
+                            context.push('/donations', extra: shelter),
+                        icon: const Icon(Icons.volunteer_activism, size: 19),
+                        label: const Text('Donar',
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ],
                   ),
                   const SizedBox(height: 24),
 
-                  // ── Mascotas disponibles ─────────────────
+                  // Mascotas disponibles
                   const Text(
                     'Mascotas disponibles',
                     style: TextStyle(
@@ -113,7 +97,7 @@ class ShelterDetailScreen extends ConsumerWidget {
             ),
           ),
 
-          // ── Grid de mascotas ─────────────────────────────
+          // Grid de mascotas
           asyncPets.when(
             loading: () => const SliverFillRemaining(
               child: Center(child: CircularProgressIndicator()),
@@ -121,20 +105,20 @@ class ShelterDetailScreen extends ConsumerWidget {
             error: (e, _) => SliverFillRemaining(
               child: Center(
                 child: Text('Error al cargar mascotas',
-                    style: TextStyle(color: Colors.grey.shade600)),
+                    style: TextStyle(color: context.c.textSub)),
               ),
             ),
             data: (pets) {
               if (pets.isEmpty) {
-                return const SliverFillRemaining(
+                return SliverFillRemaining(
                   child: Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.pets, size: 48, color: Colors.grey),
-                        SizedBox(height: 8),
+                        Icon(Icons.pets, size: 48, color: context.c.textSub),
+                        const SizedBox(height: 8),
                         Text('No hay mascotas disponibles',
-                            style: TextStyle(color: Colors.grey)),
+                            style: TextStyle(color: context.c.textSub)),
                       ],
                     ),
                   ),
@@ -169,10 +153,10 @@ class ShelterDetailScreen extends ConsumerWidget {
     );
   }
 
-  Widget _headerGradient() => Container(
-        decoration: const BoxDecoration(
+  Widget _headerGradient(BuildContext context) => Container(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [AppTheme.primary, Color(0xFFFF8C5A)],
+            colors: [context.c.primary, context.c.primaryDeep],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -193,11 +177,11 @@ class _InfoCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.c.card,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: context.c.shadow,
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -209,8 +193,8 @@ class _InfoCard extends StatelessWidget {
           if (shelter.description != null) ...[
             Text(
               shelter.description!,
-              style: const TextStyle(
-                  fontSize: 14, color: Colors.black87, height: 1.5),
+              style: TextStyle(
+                  fontSize: 14, color: context.c.textMain, height: 1.5),
             ),
             const SizedBox(height: 12),
           ],
@@ -229,19 +213,19 @@ class _InfoCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: AppTheme.primary.withOpacity(0.1),
+                    color: context.c.primary.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.pets,
-                          size: 14, color: AppTheme.primary),
+                      Icon(Icons.pets,
+                          size: 14, color: context.c.primaryDeep),
                       const SizedBox(width: 6),
                       Text(
                         '${shelter.petCount} mascotas disponibles',
-                        style: const TextStyle(
-                          color: AppTheme.primary,
+                        style: TextStyle(
+                          color: context.c.primaryDeep,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
@@ -270,11 +254,11 @@ class _InfoRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: Colors.grey),
+          Icon(icon, size: 16, color: context.c.textSub),
           const SizedBox(width: 8),
           Expanded(
             child: Text(text,
-                style: const TextStyle(color: Colors.grey, fontSize: 14)),
+                style: TextStyle(color: context.c.textSub, fontSize: 14)),
           ),
         ],
       ),

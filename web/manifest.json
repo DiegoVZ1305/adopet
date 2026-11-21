@@ -1,6 +1,6 @@
 {
-    "name": "adoptapet",
-    "short_name": "adoptapet",
+    "name": "AdoPet",
+    "short_name": "AdoPet",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

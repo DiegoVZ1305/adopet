@@ -1,9 +1,11 @@
-// lib/presentation/screens/roles/request_shelter_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../data/services/role_service.dart';
+
 import '../../../core/providers/role_provider.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive.dart';
+import '../../../data/services/role_service.dart';
 
 class RequestShelterScreen extends ConsumerStatefulWidget {
   const RequestShelterScreen({super.key});
@@ -18,7 +20,7 @@ class _RequestShelterScreenState
   final _descCtrl    = TextEditingController();
   final _phoneCtrl   = TextEditingController();
   final _addressCtrl = TextEditingController();
-  final _roleService = RoleService();
+  late final _roleService = RoleService();
 
   bool _loading   = false;
   bool _submitted = false;
@@ -81,15 +83,18 @@ class _RequestShelterScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Solicitar ser refugio')),
-      body: _existingRequest != null
-          ? _statusView()
-          : _submitted
-              ? _successView()
-              : _form(),
+      body: R.constrain(
+        _existingRequest != null
+            ? _statusView()
+            : _submitted
+                ? _successView()
+                : _form(),
+        maxWidth: R.maxForm,
+      ),
     );
   }
 
-  // ── Vista de estado de solicitud existente ────────────────
+  // Vista de estado de solicitud existente
   Widget _statusView() {
     final status = _existingRequest!['status'] as String;
 
@@ -100,20 +105,20 @@ class _RequestShelterScreenState
 
     switch (status) {
       case 'approved':
-        color    = const Color(0xFF2D6A4F);
+        color    = context.c.success;
         icon     = Icons.check_circle;
         title    = '¡Solicitud aprobada!';
         subtitle = 'Ya tienes acceso como refugio.';
         break;
       case 'rejected':
-        color    = Colors.red;
+        color    = context.c.danger;
         icon     = Icons.cancel;
         title    = 'Solicitud rechazada';
         subtitle = _existingRequest!['admin_note'] as String? ??
             'Contacta al administrador.';
         break;
       default:
-        color    = const Color(0xFFFF9800);
+        color    = context.c.warning;
         icon     = Icons.hourglass_top;
         title    = 'Solicitud pendiente';
         subtitle = 'El administrador revisará tu solicitud pronto.';
@@ -128,7 +133,7 @@ class _RequestShelterScreenState
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
+                color: color.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(icon, size: 64, color: color),
@@ -143,7 +148,7 @@ class _RequestShelterScreenState
             const SizedBox(height: 10),
             Text(
               subtitle,
-              style: const TextStyle(color: Colors.grey, fontSize: 15),
+              style: TextStyle(color: context.c.textSub, fontSize: 15),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 32),
@@ -169,11 +174,8 @@ class _RequestShelterScreenState
                 icon: const Icon(Icons.home_outlined),
                 label: const Text('Volver al inicio'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFFFF9800),
-                  side: const BorderSide(color: Color(0xFFFF9800)),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                  minimumSize: const Size(double.infinity, 52),
+                  foregroundColor: context.c.warning,
+                  side: BorderSide(color: context.c.warning),
                 ),
               ),
           ],
@@ -182,7 +184,7 @@ class _RequestShelterScreenState
     );
   }
 
-  // ── Vista de éxito al enviar ──────────────────────────────
+  // Vista de éxito al enviar
   Widget _successView() {
     return Center(
       child: Padding(
@@ -193,11 +195,11 @@ class _RequestShelterScreenState
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: const Color(0xFFFF9800).withOpacity(0.1),
+                color: context.c.warning.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.hourglass_top,
-                  size: 64, color: Color(0xFFFF9800)),
+              child: Icon(Icons.hourglass_top,
+                  size: 64, color: context.c.warning),
             ),
             const SizedBox(height: 24),
             const Text(
@@ -206,10 +208,10 @@ class _RequestShelterScreenState
                   fontSize: 22, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
-            const Text(
+            Text(
               'El administrador revisará tu solicitud y recibirás una respuesta pronto.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey, fontSize: 15),
+              style: TextStyle(color: context.c.textSub, fontSize: 15),
             ),
             const SizedBox(height: 32),
             ElevatedButton.icon(
@@ -223,7 +225,7 @@ class _RequestShelterScreenState
     );
   }
 
-  // ── Formulario ────────────────────────────────────────────
+  // Formulario
   Widget _form() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -234,21 +236,21 @@ class _RequestShelterScreenState
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFFF6B35).withOpacity(0.08),
+              color: context.c.primary.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                  color: const Color(0xFFFF6B35).withOpacity(0.2)),
+                  color: context.c.primary.withValues(alpha: 0.2)),
             ),
-            child: const Row(
+            child: Row(
               children: [
                 Icon(Icons.info_outline,
-                    color: Color(0xFFFF6B35), size: 18),
-                SizedBox(width: 10),
+                    color: context.c.primaryDeep, size: 18),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'El administrador aprobará o rechazará tu solicitud.',
                     style: TextStyle(
-                        color: Color(0xFFFF6B35), fontSize: 13),
+                        color: context.c.primaryDeep, fontSize: 13),
                   ),
                 ),
               ],
@@ -297,18 +299,21 @@ class _RequestShelterScreenState
           ),
           const SizedBox(height: 32),
 
-          ElevatedButton.icon(
-            onPressed: _loading ? null : _submit,
-            icon: _loading
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : const Icon(Icons.send),
-            label:
-                Text(_loading ? 'Enviando...' : 'Enviar solicitud'),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: _loading ? null : _submit,
+              icon: _loading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.send, size: 19),
+              label: Text(_loading ? 'Enviando...' : 'Enviar solicitud'),
+            ),
           ),
         ],
       ),

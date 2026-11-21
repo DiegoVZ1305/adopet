@@ -1,12 +1,33 @@
-// lib/data/services/meeting_service.dart
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/config/query_limits.dart';
 import '../models/meeting.dart';
 
 class MeetingService {
-  final _client = Supabase.instance.client;
-  String get _userId => _client.auth.currentUser!.id;
+  MeetingService({SupabaseClient? client})
+      : _client = client ?? Supabase.instance.client;
+
+  final SupabaseClient _client;
+
+  /// Id del usuario autenticado; lanza un error legible si no hay sesion.
+  String get _userId {
+    final id = _client.auth.currentUser?.id;
+    if (id == null) throw StateError('No hay una sesion activa');
+    return id;
+  }
 
   static const _baseSelect = '*, pets(name, image_url), shelters(name)';
+
+  /// Lanza [ArgumentError] si la fecha no es futura.
+  ///
+  /// El selector de fecha de la pantalla bloquea los dias pasados pero no
+  /// la hora, asi que hoy a una hora ya pasada se colaba.
+  static void validarFecha(DateTime scheduledAt, {DateTime? ahora}) {
+    final now = ahora ?? DateTime.now();
+    if (!scheduledAt.isAfter(now)) {
+      throw ArgumentError('La cita tiene que ser en una fecha futura');
+    }
+  }
 
   Future<void> requestMeeting({
     required String petId,
@@ -14,6 +35,7 @@ class MeetingService {
     required DateTime scheduledAt,
     String? notes,
   }) async {
+    validarFecha(scheduledAt);
     await _client.from('meetings').insert({
       'user_id':      _userId,
       'pet_id':       petId,
@@ -30,7 +52,8 @@ class MeetingService {
         .from('meetings')
         .select(_baseSelect)
         .eq('user_id', _userId)
-        .order('scheduled_at', ascending: false);
+        .order('scheduled_at', ascending: false)
+        .limit(QueryLimits.userList);
 
     return (data as List)
         .map((e) => Meeting.fromJson(e as Map<String, dynamic>))
@@ -52,7 +75,8 @@ class MeetingService {
           .from('meetings')
           .select(_baseSelect)
           .eq('shelter_id', shelter['id'] as String)
-          .order('scheduled_at', ascending: true) as List,
+          .order('scheduled_at', ascending: true)
+          .limit(QueryLimits.userList) as List,
     );
 
     if (raw.isEmpty) return [];

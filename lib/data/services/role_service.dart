@@ -1,11 +1,25 @@
-// lib/data/services/role_service.dart
 import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/config/query_limits.dart';
 import '../models/user_profile.dart';
+import 'storage_service.dart';
 
 class RoleService {
-  final _client = Supabase.instance.client;
-  String get _userId => _client.auth.currentUser!.id;
+  RoleService({SupabaseClient? client, StorageService? storage})
+      : _client  = client ?? Supabase.instance.client,
+        _storage = storage ?? StorageService(client: client);
+
+  final SupabaseClient _client;
+  final StorageService _storage;
+
+  /// Id del usuario autenticado; lanza un error legible si no hay sesion.
+  String get _userId {
+    final id = _client.auth.currentUser?.id;
+    if (id == null) throw StateError('No hay una sesion activa');
+    return id;
+  }
 
   // Obtener perfil con rol del usuario actual
   Future<UserProfile?> getMyProfile() async {
@@ -37,14 +51,9 @@ class RoleService {
     return UserProfile.fromJson(data);
   }
 
-  // Subir avatar a Supabase Storage y devolver la URL pública
-  Future<String> uploadAvatar(Uint8List bytes, String ext) async {
-    final path = 'avatars/$_userId/avatar.$ext';
-    await _client.storage
-        .from('pet-images')
-        .uploadBinary(path, bytes, fileOptions: FileOptions(upsert: true, contentType: 'image/$ext'));
-    return _client.storage.from('pet-images').getPublicUrl(path);
-  }
+  // Subir avatar y devolver la URL pública
+  Future<String> uploadAvatar(Uint8List bytes, String ext) =>
+      _storage.uploadAvatar(_userId, bytes, ext);
 
   // Solicitar rol de refugio
   Future<void> requestShelterRole({
@@ -72,7 +81,7 @@ class RoleService {
     return data;
   }
 
-  // ── Admin ──────────────────────────────────────────────────
+  // Admin
 
   Future<List<Map<String, dynamic>>> getPendingRequests() async {
     // Fetch requests primero sin join para evitar problemas de RLS/FK
@@ -80,7 +89,8 @@ class RoleService {
         .from('shelter_requests')
         .select()
         .eq('status', 'pending')
-        .order('created_at');
+        .order('created_at')
+        .limit(QueryLimits.adminTable);
 
     final requests = List<Map<String, dynamic>>.from(data as List);
     if (requests.isEmpty) return requests;
@@ -115,7 +125,8 @@ class RoleService {
     final data = await _client
         .from('profiles')
         .select()
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        .limit(QueryLimits.adminTable);
     return List<Map<String, dynamic>>.from(data as List);
   }
 
@@ -129,29 +140,22 @@ class RoleService {
         params: {'request_id': requestId, 'note': note});
   }
 
+  /// Cambia el rol de otra cuenta.
   Future<void> changeUserRole(String userId, String role) async {
-    await _client
-        .from('profiles')
-        .update({'role': role})
-        .eq('id', userId);
+    await _client.rpc('set_user_role', params: {
+      'target_user_id': userId,
+      'new_role':       role,
+    });
   }
 
-  // Estadísticas — queries en paralelo
+  /// Conteos del panel de administración, en una sola llamada.
   Future<Map<String, int>> getStats() async {
-    final results = await Future.wait([
-      _client.from('profiles').select('id'),
-      _client.from('pets').select('id'),
-      _client.from('shelters').select('id'),
-      _client.from('donations').select('id'),
-      _client.from('shelter_requests').select('id').eq('status', 'pending'),
-    ]);
+    final data = await _client.rpc('admin_stats');
+    final stats = Map<String, dynamic>.from(data as Map);
 
     return {
-      'users':     (results[0] as List).length,
-      'pets':      (results[1] as List).length,
-      'shelters':  (results[2] as List).length,
-      'donations': (results[3] as List).length,
-      'pending':   (results[4] as List).length,
+      for (final key in ['users', 'pets', 'shelters', 'donations', 'pending'])
+        key: (stats[key] as num?)?.toInt() ?? 0,
     };
   }
 }

@@ -1,9 +1,11 @@
-// lib/presentation/screens/chat/chat_screen.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/theme/app_theme.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../data/models/message.dart';
+import '../../../data/services/auth_service.dart';
 import '../../../data/services/chat_service.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -21,7 +23,7 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
-  final _chatService   = ChatService();
+  late final _chatService   = ChatService();
   final _controller    = TextEditingController();
   final _scrollCtrl    = ScrollController();
   final _messages      = <Message>[];
@@ -30,7 +32,8 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _loading = true;
   bool _sending = false;
 
-  String get _myId => Supabase.instance.client.auth.currentUser!.id;
+  String get _myId =>
+      AuthService().currentUser?.id ?? '';
 
   @override
   void initState() {
@@ -52,14 +55,14 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
-    _insertChannel.unsubscribe();
-    _updateChannel.unsubscribe();
+    _chatService.closeChannel(_insertChannel);
+    _chatService.closeChannel(_updateChannel);
     _controller.dispose();
     _scrollCtrl.dispose();
     super.dispose();
   }
 
-  // ── Carga inicial ─────────────────────────────────────────────
+  // Carga inicial
 
   Future<void> _loadMessages() async {
     try {
@@ -78,9 +81,10 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  // ── Realtime handlers ─────────────────────────────────────────
+  // Realtime handlers
 
   void _onNewMessage(Message msg) {
+    if (!mounted) return;
     final tempIdx = _messages.indexWhere(
       (m) =>
           m.id.startsWith('temp_') &&
@@ -108,7 +112,7 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
-  // ── Scroll ────────────────────────────────────────────────────
+  // Scroll
 
   void _scrollToBottom({bool animated = true}) {
     if (!_scrollCtrl.hasClients) return;
@@ -124,7 +128,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  // ── Enviar ────────────────────────────────────────────────────
+  // Enviar
 
   Future<void> _send() async {
     final text = _controller.text.trim();
@@ -147,8 +151,8 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       await _chatService.sendMessage(widget.chatId, text);
     } catch (e) {
-      setState(() => _messages.removeWhere((m) => m.id == temp.id));
       if (mounted) {
+        setState(() => _messages.removeWhere((m) => m.id == temp.id));
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error al enviar: $e')),
         );
@@ -158,7 +162,7 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  // ── Helpers de fecha ─────────────────────────────────────────
+  // Helpers de fecha
 
   bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
@@ -197,19 +201,22 @@ class _ChatScreenState extends State<ChatScreen> {
         next.createdAt.difference(curr.createdAt).inMinutes >= 2;
   }
 
-  // ── Build ────────────────────────────────────────────────────
+  // Build
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF0EDE8),
+      backgroundColor: context.c.surface,
       appBar: _buildAppBar(),
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(child: _buildMessageList()),
-            _buildInput(),
-          ],
+        child: R.constrain(
+          Column(
+            children: [
+              Expanded(child: _buildMessageList()),
+              _buildInput(),
+            ],
+          ),
+          maxWidth: 820,
         ),
       ),
     );
@@ -217,16 +224,16 @@ class _ChatScreenState extends State<ChatScreen> {
 
   PreferredSizeWidget _buildAppBar() {
     return AppBar(
-      backgroundColor: Colors.white,
-      foregroundColor: AppTheme.textMain,
+      backgroundColor: context.c.card,
+      foregroundColor: context.c.textMain,
       elevation: 0.5,
       titleSpacing: 0,
       title: Row(
         children: [
           CircleAvatar(
             radius: 20,
-            backgroundColor: AppTheme.primary.withValues(alpha: 0.15),
-            child: const Icon(Icons.pets, color: AppTheme.primary, size: 20),
+            backgroundColor: context.c.primary.withValues(alpha: 0.15),
+            child: Icon(Icons.pets, color: context.c.primary, size: 20),
           ),
           const SizedBox(width: 10),
           Column(
@@ -234,17 +241,17 @@ class _ChatScreenState extends State<ChatScreen> {
             children: [
               Text(
                 widget.shelterName,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.textMain,
+                  color: context.c.textMain,
                 ),
               ),
-              const Text(
+              Text(
                 'Refugio verificado',
                 style: TextStyle(
                   fontSize: 11,
-                  color: AppTheme.textSub,
+                  color: context.c.textSub,
                   fontWeight: FontWeight.normal,
                 ),
               ),
@@ -268,20 +275,20 @@ class _ChatScreenState extends State<ChatScreen> {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppTheme.primary.withValues(alpha: 0.08),
+                color: context.c.primary.withValues(alpha: 0.08),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.chat_bubble_outline,
-                  size: 48, color: AppTheme.primary),
+              child: Icon(Icons.chat_bubble_outline,
+                  size: 48, color: context.c.primary),
             ),
             const SizedBox(height: 16),
-            const Text('Inicia la conversación',
+            Text('Inicia la conversación',
                 style: TextStyle(
-                    fontWeight: FontWeight.w600, color: AppTheme.textMain)),
+                    fontWeight: FontWeight.w600, color: context.c.textMain)),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'Pregunta sobre la mascota o el proceso de adopción',
-              style: TextStyle(color: AppTheme.textSub, fontSize: 13),
+              style: TextStyle(color: context.c.textSub, fontSize: 13),
               textAlign: TextAlign.center,
             ),
           ],
@@ -329,9 +336,9 @@ class _ChatScreenState extends State<ChatScreen> {
             ? 8
             : MediaQuery.of(context).padding.bottom + 8,
       ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFEEEEEE))),
+      decoration: BoxDecoration(
+        color: context.c.card,
+        border: Border(top: BorderSide(color: context.c.border)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -347,9 +354,9 @@ class _ChatScreenState extends State<ChatScreen> {
                 style: const TextStyle(fontSize: 15),
                 decoration: InputDecoration(
                   hintText: 'Escribe un mensaje...',
-                  hintStyle: const TextStyle(color: Colors.grey),
+                  hintStyle: TextStyle(color: context.c.textSub),
                   filled: true,
-                  fillColor: const Color(0xFFF5F5F5),
+                  fillColor: context.c.surface,
                   contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16, vertical: 10),
                   border: OutlineInputBorder(
@@ -362,17 +369,17 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           const SizedBox(width: 6),
           _sending
-              ? const Padding(
-                  padding: EdgeInsets.all(12),
+              ? Padding(
+                  padding: const EdgeInsets.all(12),
                   child: SizedBox(
                     width: 22,
                     height: 22,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: AppTheme.primary),
+                        strokeWidth: 2, color: context.c.primary),
                   ),
                 )
               : Material(
-                  color: AppTheme.primary,
+                  color: context.c.primary,
                   shape: const CircleBorder(),
                   child: InkWell(
                     onTap: _send,
@@ -390,7 +397,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
-// ── Modelo interno de lista ───────────────────────────────────────
+// Modelo interno de lista
 
 class _ChatItem {
   final bool isSeparator;
@@ -423,7 +430,7 @@ class _ChatItem {
       );
 }
 
-// ── Separador de fecha ────────────────────────────────────────────
+// Separador de fecha
 
 class _DateSeparator extends StatelessWidget {
   final String label;
@@ -441,11 +448,11 @@ class _DateSeparator extends StatelessWidget {
             padding:
                 const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.c.surface,
               borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.06),
+                  color: context.c.shadow,
                   blurRadius: 4,
                   offset: const Offset(0, 1),
                 ),
@@ -453,9 +460,9 @@ class _DateSeparator extends StatelessWidget {
             ),
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 12,
-                  color: Colors.grey,
+                  color: context.c.textSub,
                   fontWeight: FontWeight.w500),
             ),
           ),
@@ -467,7 +474,7 @@ class _DateSeparator extends StatelessWidget {
   }
 }
 
-// ── Burbuja de mensaje ────────────────────────────────────────────
+// Burbuja de mensaje
 
 class _Bubble extends StatelessWidget {
   final Message msg;
@@ -511,11 +518,11 @@ class _Bubble extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            color: isMe ? AppTheme.primary : Colors.white,
+            color: isMe ? context.c.primary : Colors.white,
             borderRadius: radius,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
+                color: context.c.shadow,
                 blurRadius: 4,
                 offset: const Offset(0, 1),
               ),
@@ -529,7 +536,7 @@ class _Bubble extends StatelessWidget {
               Text(
                 msg.content,
                 style: TextStyle(
-                  color:    isMe ? Colors.white : AppTheme.textMain,
+                  color:    isMe ? Colors.white : context.c.textMain,
                   fontSize: 15,
                   height:   1.4,
                 ),
@@ -542,7 +549,7 @@ class _Bubble extends StatelessWidget {
                   Text(
                     _formatTime(msg.createdAt),
                     style: TextStyle(
-                      color:    isMe ? Colors.white60 : Colors.grey,
+                      color:    isMe ? Colors.white60 : context.c.textSub,
                       fontSize: 10,
                     ),
                   ),
@@ -566,12 +573,6 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-// ── Indicador de lectura estilo WhatsApp ──────────────────────────
-//
-//  🕐  enviando     → reloj gris
-//  ✓   enviado       → un tick blanco semitransparente
-//  ✓✓  leído         → doble tick azul claro
-//
 class _ReadTick extends StatelessWidget {
   final bool isTemp;
   final bool isRead;
@@ -591,7 +592,7 @@ class _ReadTick extends StatelessWidget {
       return const Icon(
         Icons.done_all_rounded,
         size: 14,
-        color: Color(0xFFB3E5FC), // azul claro visible sobre fondo naranja
+        color: Colors.white70, // azul claro visible sobre fondo naranja
       );
     }
     // Un tick blanco → enviado, sin leer aún

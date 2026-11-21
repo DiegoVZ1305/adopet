@@ -1,5 +1,5 @@
-// lib/core/providers/role_provider.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../data/models/user_profile.dart';
 import '../../data/services/role_service.dart';
 
@@ -10,14 +10,12 @@ final roleProvider = AsyncNotifierProvider<RoleNotifier, UserProfile?>(
 class RoleNotifier extends AsyncNotifier<UserProfile?> {
   @override
   Future<UserProfile?> build() async {
-    return await RoleService().getMyProfile();
+    return RoleService().getMyProfile();
   }
 
+  /// Recarga el perfil conservando el anterior mientras llega el nuevo.
   Future<void> reload() async {
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(
-      () => RoleService().getMyProfile(),
-    );
+    state = await AsyncValue.guard(() => RoleService().getMyProfile());
   }
 
   void clear() {

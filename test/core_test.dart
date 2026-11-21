@@ -1,7 +1,7 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'package:adoptapet/core/utils/validators.dart';
 import 'package:adoptapet/data/models/pet_filter.dart';
 import 'package:adoptapet/data/models/user_profile.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('los filtros conservan criterios y convierten edades a meses', () {

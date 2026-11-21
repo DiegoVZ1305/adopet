@@ -1,4 +1,3 @@
-// lib/data/models/pet.dart
 class Pet {
   final String id;
   final String? shelterId;
@@ -32,15 +31,85 @@ class Pet {
         name:        json['name'] as String,
         species:     json['species'] as String,
         breed:       json['breed'] as String?,
-        ageMonths:   json['age_months'] as int?,
+        ageMonths:   (json['age_months'] as num?)?.toInt(),
         gender:      json['gender'] as String?,
         description: json['description'] as String?,
         imageUrl:    json['image_url'] as String?,
         isAdopted:   json['is_adopted'] as bool? ?? false,
-        extraImages: (json['extra_images'] as List? ?? []).cast<String>(),
+        extraImages: _extraImages(json),
       );
 
-  /// Todas las fotos: imagen principal + fotos extra
+  /// La galería llega en dos formas según la consulta:
+  static List<String> _extraImages(Map<String, dynamic> json) {
+    final aggregated = json['extra_images'];
+    if (aggregated is List) {
+      return aggregated.whereType<String>().toList();
+    }
+
+    final rows = json['pet_images'];
+    if (rows is List) {
+      final ordered = rows.whereType<Map>().toList()
+        ..sort((a, b) {
+          final pa = (a['position'] as num?)?.toInt() ?? 0;
+          final pb = (b['position'] as num?)?.toInt() ?? 0;
+          return pa.compareTo(pb);
+        });
+      return ordered
+          .map((row) => row['url'])
+          .whereType<String>()
+          .toList();
+    }
+
+    return const [];
+  }
+
+  /// Campos que escribe la app, con los nombres de columna de Supabase.
+  Map<String, dynamic> toJson() => {
+        'name':        name,
+        'species':     species,
+        'breed':       breed,
+        'age_months':  ageMonths,
+        'gender':      gender,
+        'description': description,
+        'image_url':   imageUrl,
+        'is_adopted':  isAdopted,
+      };
+
+  Pet copyWith({
+    String? id,
+    String? shelterId,
+    String? name,
+    String? species,
+    String? breed,
+    int? ageMonths,
+    String? gender,
+    String? description,
+    String? imageUrl,
+    bool? isAdopted,
+    List<String>? extraImages,
+  }) =>
+      Pet(
+        id:          id ?? this.id,
+        shelterId:   shelterId ?? this.shelterId,
+        name:        name ?? this.name,
+        species:     species ?? this.species,
+        breed:       breed ?? this.breed,
+        ageMonths:   ageMonths ?? this.ageMonths,
+        gender:      gender ?? this.gender,
+        description: description ?? this.description,
+        imageUrl:    imageUrl ?? this.imageUrl,
+        isAdopted:   isAdopted ?? this.isAdopted,
+        extraImages: extraImages ?? this.extraImages,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is Pet && other.id == id && other.isAdopted == isAdopted;
+
+  @override
+  int get hashCode => Object.hash(id, isAdopted);
+
+  /// Todas las fotos: imagen principal mas las extra.
   List<String> get allImages {
     final list = <String>[];
     if (imageUrl != null && imageUrl!.isNotEmpty) list.add(imageUrl!);
@@ -54,7 +123,4 @@ class Pet {
     final years = ageMonths! ~/ 12;
     return '$years ${years == 1 ? "año" : "años"}';
   }
-
-  String get speciesEmoji =>
-      species == 'dog' ? '🐶' : species == 'cat' ? '🐱' : '🐾';
 }

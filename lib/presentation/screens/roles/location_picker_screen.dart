@@ -1,8 +1,9 @@
-// lib/presentation/screens/roles/location_picker_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import '../../../core/theme/app_theme.dart';
+
+import '../../../core/theme/app_colors.dart';
+
 
 class LocationPickerScreen extends StatefulWidget {
   /// Coordenadas iniciales (las actuales del refugio, si existen)
@@ -42,21 +43,23 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Seleccionar ubicación'),
-        backgroundColor: AppTheme.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: context.c.card,
+        foregroundColor: context.c.textMain,
         actions: [
           if (_selected != null)
-            TextButton.icon(
-              onPressed: () => Navigator.pop(context, _selected),
-              icon: const Icon(Icons.check, color: Colors.white),
-              label: const Text('Confirmar',
-                  style: TextStyle(color: Colors.white)),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                onPressed: () => Navigator.pop(context, _selected),
+                icon: const Icon(Icons.check, size: 18),
+                label: const Text('Confirmar'),
+              ),
             ),
         ],
       ),
       body: Stack(
         children: [
-          // ── Mapa ─────────────────────────────────────────
+          // Mapa
           Positioned.fill(
             child: FlutterMap(
               mapController: _mapCtrl,
@@ -66,8 +69,6 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                 onTap: (_, ll) => setState(() => _selected = ll),
               ),
               children: [
-                // IgnorePointer evita que los tiles (Image.network) que
-                // cargan asíncronamente disparen box.dart:2251 en web
                 IgnorePointer(
                   child: TileLayer(
                     urlTemplate:
@@ -82,9 +83,9 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                         point: _selected!,
                         width: 48,
                         height: 48,
-                        child: const Icon(
+                        child: Icon(
                           Icons.location_pin,
-                          color: AppTheme.primary,
+                          color: context.c.primary,
                           size: 48,
                         ),
                       ),
@@ -94,7 +95,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             ),
           ),
 
-          // ── Instrucción flotante ──────────────────────────
+          // Instrucción flotante
           Positioned(
             top: 12,
             left: 16,
@@ -103,11 +104,11 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               padding: const EdgeInsets.symmetric(
                   horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.c.card,
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.12),
+                    color: context.c.shadow,
                     blurRadius: 8,
                     offset: const Offset(0, 3),
                   ),
@@ -115,8 +116,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.touch_app,
-                      size: 18, color: AppTheme.primary),
+                  Icon(Icons.touch_app,
+                      size: 18, color: context.c.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -132,7 +133,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             ),
           ),
 
-          // ── Botón confirmar abajo ─────────────────────────
+          // Botón confirmar abajo
           if (_selected != null)
             Positioned(
               bottom: 24,
@@ -144,8 +145,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                 label: const Text('Confirmar esta ubicación',
                     style: TextStyle(fontSize: 15)),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: context.c.primary,
+                  foregroundColor: context.c.onAccent,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),

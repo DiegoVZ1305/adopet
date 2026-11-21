@@ -1,9 +1,10 @@
-// lib/presentation/screens/pets/pets_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../core/providers/pet_filter_provider.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/pet_labels.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../data/models/pet.dart';
 import '../../../data/models/pet_filter.dart';
@@ -17,7 +18,7 @@ class PetsScreen extends ConsumerStatefulWidget {
 }
 
 class _PetsScreenState extends ConsumerState<PetsScreen> {
-  final _petService  = PetService();
+  late final _petService  = PetService();
   final _searchCtrl  = TextEditingController();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -60,6 +61,11 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
       appBar: AppBar(
         title: const Text('Mascotas en adopción'),
         actions: [
+          IconButton(
+            icon: Icon(Icons.auto_awesome, color: context.c.primary),
+            onPressed: () => context.push('/pets/ai'),
+            tooltip: 'Buscar con IA',
+          ),
           // Botón de filtros solo en móvil (en desktop el panel es visible)
           if (!isWide)
             Stack(
@@ -74,8 +80,8 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
                     right: 8, top: 8,
                     child: Container(
                       padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: AppTheme.primary, shape: BoxShape.circle,
+                      decoration: BoxDecoration(
+                        color: context.c.primary, shape: BoxShape.circle,
                       ),
                       child: Text(
                         '${filter.activeCount}',
@@ -102,7 +108,7 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
     );
   }
 
-  // ── Layout desktop: sidebar de filtros + grid ─────────────────
+  // Layout desktop: sidebar de filtros + grid
   Widget _desktopBody(BuildContext context, PetFilter filter) {
     return Row(
       children: [
@@ -111,7 +117,7 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
           width: 240,
           decoration: BoxDecoration(
             border: Border(
-              right: BorderSide(color: AppTheme.border, width: 1),
+              right: BorderSide(color: context.c.border, width: 1),
             ),
           ),
           child: _FilterPanel(
@@ -134,7 +140,7 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
     );
   }
 
-  // ── Layout móvil: barra de búsqueda + chips + grid ────────────
+  // Layout móvil: barra de búsqueda + chips + grid
   Widget _mobileBody(BuildContext context, PetFilter filter) {
     return Column(
       children: [
@@ -154,10 +160,10 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
         onChanged: _onSearchChanged,
         decoration: InputDecoration(
           hintText: 'Buscar por nombre...',
-          prefixIcon: const Icon(Icons.search, color: Colors.grey),
+          prefixIcon: Icon(Icons.search, color: context.c.textSub),
           suffixIcon: _search.isNotEmpty
               ? IconButton(
-                  icon: const Icon(Icons.close, color: Colors.grey),
+                  icon: Icon(Icons.close, color: context.c.textSub),
                   onPressed: () {
                     _searchCtrl.clear();
                     _onSearchChanged('');
@@ -179,7 +185,7 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
         children: [
           if (filter.species != null)
             _ActiveChip(
-              label: _speciesLabel(filter.species!),
+              label: PetLabels.species(filter.species!),
               onRemove: () {
                 ref.read(petFilterProvider.notifier).setSpecies(null);
                 _load();
@@ -187,7 +193,7 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
             ),
           if (filter.gender != null)
             _ActiveChip(
-              label: _genderLabel(filter.gender!),
+              label: PetLabels.gender(filter.gender!),
               onRemove: () {
                 ref.read(petFilterProvider.notifier).setGender(null);
                 _load();
@@ -206,9 +212,9 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
               ref.read(petFilterProvider.notifier).clearAll();
               _load();
             },
-            child: const Text(
+            child: Text(
               'Limpiar todo',
-              style: TextStyle(color: Colors.grey, fontSize: 13),
+              style: TextStyle(color: context.c.textSub, fontSize: 13),
             ),
           ),
         ],
@@ -234,7 +240,7 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.search_off, size: 64, color: Colors.grey),
+                Icon(Icons.search_off, size: 64, color: context.c.textSub),
                 const SizedBox(height: 12),
                 const Text('Sin resultados',
                     style: TextStyle(
@@ -244,7 +250,7 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
                   filter.isEmpty && _search.isEmpty
                       ? 'No hay mascotas disponibles'
                       : 'Prueba con otros filtros',
-                  style: const TextStyle(color: Colors.grey),
+                  style: TextStyle(color: context.c.textSub),
                 ),
                 if (!filter.isEmpty || _search.isNotEmpty) ...[
                   const SizedBox(height: 16),
@@ -282,14 +288,11 @@ class _PetsScreenState extends ConsumerState<PetsScreen> {
     );
   }
 
-  String _speciesLabel(String s) =>
-      s == 'dog' ? 'Perro' : s == 'cat' ? 'Gato' : 'Otro';
-  String _genderLabel(String g) => g == 'male' ? 'Macho' : 'Hembra';
   String _ageLabel(String a) =>
       a == 'cachorro' ? 'Cachorro' : a == 'joven' ? 'Joven' : 'Adulto';
 }
 
-// ── Panel de filtros (sidebar en desktop, drawer en móvil) ────────
+// Panel de filtros (sidebar en desktop, drawer en móvil)
 
 class _FilterPanel extends ConsumerWidget {
   final VoidCallback onApply;
@@ -313,7 +316,7 @@ class _FilterPanel extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(20, 20, 12, 8),
           child: Row(
             children: [
-              const Icon(Icons.tune, color: AppTheme.primary),
+              Icon(Icons.tune, color: context.c.primary),
               const SizedBox(width: 10),
               const Text('Filtros',
                   style: TextStyle(
@@ -325,8 +328,8 @@ class _FilterPanel extends ConsumerWidget {
                     notifier.clearAll();
                     onApply();
                   },
-                  child: const Text('Limpiar',
-                      style: TextStyle(color: Colors.grey)),
+                  child: Text('Limpiar',
+                      style: TextStyle(color: context.c.textSub)),
                 ),
             ],
           ),
@@ -382,7 +385,7 @@ class _FilterPanel extends ConsumerWidget {
                       _FilterOption(
                         label: 'Macho',
                         selected: filter.gender == 'male',
-                        color: const Color(0xFF2196F3),
+                        color: context.c.ink,
                         onTap: () {
                           notifier.setGender(
                               filter.gender == 'male' ? null : 'male');
@@ -392,7 +395,7 @@ class _FilterPanel extends ConsumerWidget {
                       _FilterOption(
                         label: 'Hembra',
                         selected: filter.gender == 'female',
-                        color: const Color(0xFFE91E8C),
+                        color: context.c.primary,
                         onTap: () {
                           notifier.setGender(
                               filter.gender == 'female' ? null : 'female');
@@ -477,7 +480,7 @@ class _FilterDrawer extends ConsumerWidget {
   }
 }
 
-// ── Widgets de filtros ────────────────────────────────────────────
+// Widgets de filtros
 
 class _FilterSection extends StatelessWidget {
   final String title;
@@ -501,7 +504,7 @@ class _FilterSection extends StatelessWidget {
         if (subtitle != null) ...[
           const SizedBox(height: 4),
           Text(subtitle!,
-              style: const TextStyle(color: Colors.grey, fontSize: 12)),
+              style: TextStyle(color: context.c.textSub, fontSize: 12)),
         ],
         const SizedBox(height: 12),
         child,
@@ -513,20 +516,21 @@ class _FilterSection extends StatelessWidget {
 class _FilterOption extends StatelessWidget {
   final String label;
   final bool selected;
-  final Color color;
+  /// Sin valor, el naranja de la paleta.
+  final Color? color;
   final VoidCallback onTap;
 
   const _FilterOption({
     required this.label,
     required this.selected,
-    this.color = AppTheme.primary,
+    this.color,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? color : const Color(0xFFF5F5F5),
+      color: selected ? (color ?? context.c.primary) : context.c.surface,
       borderRadius: BorderRadius.circular(24),
       child: InkWell(
         onTap: onTap,
@@ -536,7 +540,7 @@ class _FilterOption extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              color: selected ? Colors.white : Colors.black87,
+              color: selected ? context.c.onAccent : context.c.textMain,
               fontWeight: FontWeight.w600,
               fontSize: 13,
             ),
@@ -559,16 +563,16 @@ class _ActiveChip extends StatelessWidget {
       margin: const EdgeInsets.only(right: 8),
       padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
       decoration: BoxDecoration(
-        color: AppTheme.primary.withOpacity(0.1),
+        color: context.c.primary.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+        border: Border.all(color: context.c.primary.withValues(alpha: 0.3)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(label,
-              style: const TextStyle(
-                  color: AppTheme.primary,
+              style: TextStyle(
+                  color: context.c.primaryDeep,
                   fontSize: 12,
                   fontWeight: FontWeight.w600)),
           const SizedBox(width: 4),
@@ -578,9 +582,9 @@ class _ActiveChip extends StatelessWidget {
             child: InkWell(
               onTap: onRemove,
               customBorder: const CircleBorder(),
-              child: const Padding(
-                padding: EdgeInsets.all(2),
-                child: Icon(Icons.close, size: 16, color: AppTheme.primary),
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: Icon(Icons.close, size: 16, color: context.c.primary),
               ),
             ),
           ),

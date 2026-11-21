@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:uuid/uuid.dart';
+
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../data/models/pet.dart';
 import '../../../data/services/pet_service.dart';
 import '../../../data/services/role_service.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../widgets/action_buttons.dart';
+import '../../widgets/common.dart';
+import 'pet_form_sheet.dart';
 
 class AdminPanelScreen extends ConsumerStatefulWidget {
   const AdminPanelScreen({super.key});
@@ -17,8 +19,8 @@ class AdminPanelScreen extends ConsumerStatefulWidget {
 class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabCtrl;
-  final _roleService = RoleService();
-  final _petService  = PetService();
+  late final _roleService = RoleService();
+  late final _petService  = PetService();
 
   Map<String, int>          _stats    = {};
   List<Map<String, dynamic>> _requests = [];
@@ -52,12 +54,12 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     super.dispose();
   }
 
-  Future<void> _loadAll() async {
-    _loadStats();
-    _loadRequests();
-    _loadUsers();
-    _loadPets();
-  }
+  Future<void> _loadAll() => Future.wait([
+        _loadStats(),
+        _loadRequests(),
+        _loadUsers(),
+        _loadPets(),
+      ]);
 
   Future<void> _loadStats() async {
     if (mounted) setState(() { _loadingStats = true; _errorStats = null; });
@@ -99,19 +101,17 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     }
   }
 
-  // ── Approve / Reject requests ──────────────────────────────
+  // Approve / Reject requests
 
   Future<void> _approve(String requestId) async {
     try {
       await _roleService.approveRequest(requestId);
-      _loadRequests();
-      _loadUsers();
-      _loadStats();
+      await Future.wait([_loadRequests(), _loadUsers(), _loadStats()]);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Refugio aprobado'),
-            backgroundColor: Color(0xFF2D6A4F),
+          SnackBar(
+            content: const Text('Refugio aprobado'),
+            backgroundColor: context.c.success,
           ),
         );
       }
@@ -142,7 +142,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
             child: const Text('Cancelar'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: ctx.c.danger),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Rechazar'),
           ),
@@ -154,7 +154,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
       try {
         await _roleService.rejectRequest(requestId,
             note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim());
-        _loadRequests();
+        await _loadRequests();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Solicitud rechazada')),
@@ -188,8 +188,8 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
               )),
               if (r == currentRole) ...[
                 const SizedBox(width: 8),
-                const Text('(actual)',
-                    style: TextStyle(color: Colors.grey, fontSize: 12)),
+                Text('(actual)',
+                    style: TextStyle(color: ctx.c.textSub, fontSize: 12)),
               ],
             ],
           ),
@@ -199,7 +199,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     if (selected != null && selected != currentRole) {
       try {
         await _roleService.changeUserRole(userId, selected);
-        _loadUsers();
+        await _loadUsers();
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Rol cambiado a $selected')),
@@ -215,7 +215,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     }
   }
 
-  // ── Delete pet ─────────────────────────────────────────────
+  // Delete pet
 
   Future<void> _deletePet(Map<String, dynamic> petMap) async {
     final name    = petMap['name'] as String? ?? 'esta mascota';
@@ -230,7 +230,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
             child: const Text('Cancelar'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: ctx.c.danger),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Eliminar',
                 style: TextStyle(color: Colors.white)),
@@ -241,8 +241,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     if (confirm == true) {
       try {
         await _petService.deletePet(petMap['id'] as String);
-        _loadPets();
-        _loadStats();
+        await Future.wait([_loadPets(), _loadStats()]);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('$name eliminado')),
@@ -258,410 +257,16 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     }
   }
 
-  // ── Edit pet dialog ────────────────────────────────────────
+  // Edit pet dialog
 
   Future<void> _editPetDialog(Map<String, dynamic> petMap) async {
-    final pet = Pet.fromJson(petMap);
-
-    final nameCtrl  = TextEditingController(text: pet.name);
-    final breedCtrl = TextEditingController(text: pet.breed);
-    final descCtrl  = TextEditingController(text: pet.description);
-    final ageCtrl   = TextEditingController(
-        text: pet.ageMonths?.toString() ?? '');
-
-    String species = pet.species;
-    String gender  = pet.gender ?? 'male';
-    List<String> images = [
-      if (pet.imageUrl != null && (pet.imageUrl?.isNotEmpty ?? false))
-        pet.imageUrl!,
-      ...pet.extraImages,
-    ];
-    bool uploading = false;
-    bool saving    = false;
-    String? error;
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) {
-          Future<void> save() async {
-            final name = nameCtrl.text.trim();
-            if (name.isEmpty) {
-              setModal(() => error = 'El nombre es obligatorio');
-              return;
-            }
-            setModal(() { saving = true; error = null; });
-            try {
-              final mainImg = images.isNotEmpty ? images.first : null;
-              final extras  = images.length > 1 ? images.sublist(1) : <String>[];
-              await _petService.updatePet(
-                petId:        pet.id,
-                name:         name,
-                species:      species,
-                breed:        breedCtrl.text.trim().isEmpty
-                    ? null : breedCtrl.text.trim(),
-                ageMonths:    int.tryParse(ageCtrl.text),
-                gender:       gender,
-                description:  descCtrl.text.trim().isEmpty
-                    ? null : descCtrl.text.trim(),
-                imageUrl:     mainImg,
-                extraImages:  extras,
-              );
-              if (ctx.mounted) Navigator.pop(ctx);
-              _loadPets();
-            } catch (e) {
-              setModal(() { saving = false; error = 'Error: $e'; });
-            }
-          }
-
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-                20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Título
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text('Editar mascota',
-                            style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold)),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: saving ? null : () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // ── Imágenes (máx. 5) ──────────────────────
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Text('Fotos',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w600, fontSize: 13)),
-                          const SizedBox(width: 6),
-                          Text('${images.length}/5',
-                              style: const TextStyle(
-                                  color: Colors.grey, fontSize: 11)),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 90,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          children: [
-                            ...images.asMap().entries.map((entry) {
-                              final idx = entry.key;
-                              final url = entry.value;
-                              return Container(
-                                width: 80, height: 80,
-                                margin: const EdgeInsets.only(right: 8),
-                                child: Stack(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: Image.network(
-                                        url,
-                                        width: 80, height: 80,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) =>
-                                            Container(
-                                              color: const Color(0xFFF5F5F5),
-                                              child: const Icon(
-                                                  Icons.broken_image,
-                                                  color: Colors.grey),
-                                            ),
-                                      ),
-                                    ),
-                                    if (idx == 0)
-                                      Positioned(
-                                        bottom: 3, left: 3,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 4, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: AppTheme.primary,
-                                            borderRadius:
-                                                BorderRadius.circular(4),
-                                          ),
-                                          child: const Text('Principal',
-                                              style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 7,
-                                                  fontWeight:
-                                                      FontWeight.bold)),
-                                        ),
-                                      ),
-                                    Positioned(
-                                      top: 2, right: 2,
-                                      child: Material(
-                                        color: Colors.black54,
-                                        shape: const CircleBorder(),
-                                        child: InkWell(
-                                          customBorder: const CircleBorder(),
-                                          onTap: saving
-                                              ? null
-                                              : () => setModal(() =>
-                                                    images.removeAt(idx)),
-                                          child: const Padding(
-                                            padding: EdgeInsets.all(3),
-                                            child: Icon(Icons.close,
-                                                color: Colors.white,
-                                                size: 12),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }),
-                            if (uploading)
-                              Container(
-                                width: 80, height: 80,
-                                margin: const EdgeInsets.only(right: 8),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF5F5F5),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Center(
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2)),
-                              ),
-                            if (images.length < 5 && !uploading)
-                              Material(
-                                color: const Color(0xFFF5F5F5),
-                                borderRadius: BorderRadius.circular(10),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(10),
-                                  onTap: saving
-                                      ? null
-                                      : () async {
-                                          final file =
-                                              await ImagePicker().pickImage(
-                                                  source:
-                                                      ImageSource.gallery,
-                                                  maxWidth: 1200);
-                                          if (file == null) return;
-                                          setModal(() => uploading = true);
-                                          try {
-                                            final bytes =
-                                                await file.readAsBytes();
-                                            final ext =
-                                                file.name.split('.').last;
-                                            final fileName =
-                                                '${const Uuid().v4()}.$ext';
-                                            await Supabase
-                                                .instance.client.storage
-                                                .from('pet-images')
-                                                .uploadBinary(fileName, bytes,
-                                                    fileOptions: FileOptions(
-                                                        contentType:
-                                                            'image/$ext',
-                                                        upsert: true));
-                                            final url = Supabase
-                                                .instance.client.storage
-                                                .from('pet-images')
-                                                .getPublicUrl(fileName);
-                                            setModal(() {
-                                              images.add(url);
-                                              uploading = false;
-                                            });
-                                          } catch (_) {
-                                            setModal(() => uploading = false);
-                                          }
-                                        },
-                                  child: const SizedBox(
-                                    width: 80, height: 80,
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(Icons.add_photo_alternate,
-                                            color: Colors.grey, size: 28),
-                                        SizedBox(height: 2),
-                                        Text('Agregar',
-                                            style: TextStyle(
-                                                color: Colors.grey,
-                                                fontSize: 10)),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Nombre
-                  TextField(
-                    controller: nameCtrl,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                        hintText: 'Nombre *',
-                        prefixIcon: Icon(Icons.pets)),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Especie
-                  Row(
-                    children: ['dog', 'cat', 'other'].map((s) {
-                      final label = s == 'dog'
-                          ? 'Perro'
-                          : s == 'cat' ? 'Gato' : 'Otro';
-                      return Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: _SelectBtn(
-                            label: label,
-                            selected: species == s,
-                            selectedColor: AppTheme.primary,
-                            onTap: saving
-                                ? null
-                                : () => setModal(() => species = s),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Género
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _SelectBtn(
-                          label: 'Macho',
-                          selected: gender == 'male',
-                          selectedColor: const Color(0xFF2196F3),
-                          onTap: saving
-                              ? null
-                              : () => setModal(() => gender = 'male'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _SelectBtn(
-                          label: 'Hembra',
-                          selected: gender == 'female',
-                          selectedColor: const Color(0xFFE91E8C),
-                          onTap: saving
-                              ? null
-                              : () => setModal(() => gender = 'female'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Raza y edad
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: breedCtrl,
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration:
-                              const InputDecoration(hintText: 'Raza'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: ageCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                              hintText: 'Edad (meses)'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Descripción
-                  TextField(
-                    controller: descCtrl,
-                    maxLines: 3,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration:
-                        const InputDecoration(hintText: 'Descripción'),
-                  ),
-
-                  // Error
-                  if (error != null) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.red.withOpacity(0.07),
-                        borderRadius: BorderRadius.circular(8),
-                        border:
-                            Border.all(color: Colors.red.withOpacity(0.3)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.error_outline,
-                              color: Colors.red, size: 16),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(error!,
-                                style: const TextStyle(
-                                    color: Colors.red, fontSize: 13)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-
-                  // Guardar
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: saving ? null : save,
-                      child: saving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white))
-                          : const Text('Guardar cambios',
-                              style: TextStyle(fontSize: 15)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+    final guardado = await showPetFormSheet(
+      context,
+      pet: Pet.fromJson(petMap),
+      petService: _petService,
     );
-
-    nameCtrl.dispose();
-    breedCtrl.dispose();
-    descCtrl.dispose();
-    ageCtrl.dispose();
+    if (guardado && mounted) await _loadPets();
   }
-
-  // ── Build ──────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -677,9 +282,9 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
         ],
         bottom: TabBar(
           controller: _tabCtrl,
-          labelColor: const Color(0xFFFF6B35),
-          unselectedLabelColor: Colors.grey,
-          indicatorColor: const Color(0xFFFF6B35),
+          labelColor: context.c.primary,
+          unselectedLabelColor: context.c.textSub,
+          indicatorColor: context.c.primary,
           isScrollable: true,
           tabAlignment: TabAlignment.start,
           tabs: [
@@ -693,8 +298,8 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
                     const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFFF6B35),
+                      decoration: BoxDecoration(
+                        color: context.c.primary,
                         shape: BoxShape.circle,
                       ),
                       child: Text(
@@ -720,13 +325,13 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
                       padding: const EdgeInsets.symmetric(
                           horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: AppTheme.primary.withOpacity(0.15),
+                        color: context.c.primary.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         '${_allPets.length}',
-                        style: const TextStyle(
-                            color: AppTheme.primary,
+                        style: TextStyle(
+                            color: context.c.primaryDeep,
                             fontSize: 10,
                             fontWeight: FontWeight.bold),
                       ),
@@ -738,19 +343,21 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabCtrl,
-        children: [
-          _statsTab(),
-          _requestsTab(),
-          _petsTab(),
-          _usersTab(),
-        ],
+      body: R.constrain(
+        TabBarView(
+          controller: _tabCtrl,
+          children: [
+            _statsTab(),
+            _requestsTab(),
+            _petsTab(),
+            _usersTab(),
+          ],
+        ),
       ),
     );
   }
 
-  // ── Tab 1: Estadísticas ──────────────────────────────────
+  // Tab 1: Estadísticas
 
   Widget _statsTab() {
     if (_loadingStats) return const Center(child: CircularProgressIndicator());
@@ -763,43 +370,45 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
           const Text('Resumen general',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
-          GridView.count(
-            crossAxisCount: 2,
+          GridView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.4,
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 260,
+              mainAxisExtent: 130,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+            ),
             children: [
-              _StatCard(
+              StatCard(
                 label: 'Usuarios',
                 value: '${_stats['users'] ?? 0}',
                 icon: Icons.people_outline,
-                color: const Color(0xFF2196F3),
+                color: context.c.ink,
               ),
-              _StatCard(
+              StatCard(
                 label: 'Mascotas',
                 value: '${_stats['pets'] ?? 0}',
                 icon: Icons.pets,
-                color: const Color(0xFFFF6B35),
+                color: context.c.primary,
               ),
-              _StatCard(
+              StatCard(
                 label: 'Refugios',
                 value: '${_stats['shelters'] ?? 0}',
                 icon: Icons.home_work_outlined,
-                color: const Color(0xFF2D6A4F),
+                color: context.c.success,
               ),
-              _StatCard(
+              StatCard(
                 label: 'Donaciones',
                 value: '${_stats['donations'] ?? 0}',
                 icon: Icons.volunteer_activism,
-                color: const Color(0xFF9C27B0),
+                color: context.c.ink,
               ),
-              _StatCard(
+              StatCard(
                 label: 'Solicitudes pendientes',
                 value: '${_stats['pending'] ?? 0}',
                 icon: Icons.hourglass_top,
-                color: const Color(0xFFFF9800),
+                color: context.c.warning,
               ),
             ],
           ),
@@ -808,20 +417,20 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     );
   }
 
-  // ── Tab 2: Solicitudes pendientes ────────────────────────
+  // Tab 2: Solicitudes pendientes
 
   Widget _requestsTab() {
     if (_loadingRequests) return const Center(child: CircularProgressIndicator());
     if (_errorRequests != null) return _errorView(_errorRequests!, _loadRequests);
     if (_requests.isEmpty) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.check_circle_outline, size: 64, color: Colors.grey),
-            SizedBox(height: 12),
+            Icon(Icons.check_circle_outline, size: 64, color: context.c.textSub),
+            const SizedBox(height: 12),
             Text('Sin solicitudes pendientes',
-                style: TextStyle(color: Colors.grey, fontSize: 16)),
+                style: TextStyle(color: context.c.textSub, fontSize: 16)),
           ],
         ),
       );
@@ -829,18 +438,18 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: _requests.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (_, i) {
         final req     = _requests[i];
         final profile = req['profiles'] as Map<String, dynamic>?;
         return Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.c.card,
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.06),
+                color: context.c.shadow,
                 blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
@@ -854,11 +463,11 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFF6B35).withOpacity(0.1),
+                      color: context.c.primary.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.home_work_outlined,
-                        color: Color(0xFFFF6B35)),
+                    child: Icon(Icons.home_work_outlined,
+                        color: context.c.primary),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -870,8 +479,8 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
                                 fontWeight: FontWeight.bold, fontSize: 15)),
                         if (profile?['full_name'] != null)
                           Text(profile!['full_name'] as String,
-                              style: const TextStyle(
-                                  color: Colors.grey, fontSize: 13)),
+                              style: TextStyle(
+                                  color: context.c.textSub, fontSize: 13)),
                       ],
                     ),
                   ),
@@ -879,12 +488,12 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
                     padding: const EdgeInsets.symmetric(
                         horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFF9800).withOpacity(0.1),
+                      color: context.c.warning.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: const Text('Pendiente',
+                    child: Text('Pendiente',
                         style: TextStyle(
-                            color: Color(0xFFFF9800),
+                            color: context.c.warning,
                             fontSize: 11,
                             fontWeight: FontWeight.w600)),
                   ),
@@ -893,55 +502,47 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
               if (req['description'] != null) ...[
                 const SizedBox(height: 10),
                 Text(req['description'] as String,
-                    style: const TextStyle(color: Colors.grey, fontSize: 14)),
+                    style: TextStyle(color: context.c.textSub, fontSize: 14)),
               ],
               if (req['address'] != null) ...[
                 const SizedBox(height: 6),
                 Row(children: [
-                  const Icon(Icons.location_on_outlined,
-                      size: 14, color: Colors.grey),
+                  Icon(Icons.location_on_outlined,
+                      size: 14, color: context.c.textSub),
                   const SizedBox(width: 4),
                   Text(req['address'] as String,
-                      style: const TextStyle(color: Colors.grey, fontSize: 13)),
+                      style: TextStyle(color: context.c.textSub, fontSize: 13)),
                 ]),
               ],
               if (req['phone'] != null) ...[
                 const SizedBox(height: 4),
                 Row(children: [
-                  const Icon(Icons.phone_outlined, size: 14, color: Colors.grey),
+                  Icon(Icons.phone_outlined, size: 14, color: context.c.textSub),
                   const SizedBox(width: 4),
                   Text(req['phone'] as String,
-                      style: const TextStyle(color: Colors.grey, fontSize: 13)),
+                      style: TextStyle(color: context.c.textSub, fontSize: 13)),
                 ]),
               ],
               const SizedBox(height: 14),
-              Row(
+              ActionButtons(
                 children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _reject(req['id'] as String),
-                      icon: const Icon(Icons.close, size: 18),
-                      label: const Text('Rechazar'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.red,
-                        side: const BorderSide(color: Colors.red),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
+                  OutlinedButton.icon(
+                    onPressed: () => _reject(req['id'] as String),
+                    icon: const Icon(Icons.close, size: 18),
+                    label: const Text('Rechazar',
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.c.danger,
+                      side: BorderSide(color: context.c.danger),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () => _approve(req['id'] as String),
-                      icon: const Icon(Icons.check, size: 18),
-                      label: const Text('Aprobar'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2D6A4F),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
-                    ),
+                  ElevatedButton.icon(
+                    onPressed: () => _approve(req['id'] as String),
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text('Aprobar',
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: context.c.ink),
                   ),
                 ],
               ),
@@ -952,7 +553,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     );
   }
 
-  // ── Tab 3: Mascotas ──────────────────────────────────────
+  // Tab 3: Mascotas
 
   Widget _petsTab() {
     if (_loadingPets) return const Center(child: CircularProgressIndicator());
@@ -994,12 +595,12 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                       borderSide:
-                          BorderSide(color: Colors.grey.shade300),
+                          BorderSide(color: context.c.border),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                       borderSide:
-                          BorderSide(color: Colors.grey.shade300),
+                          BorderSide(color: context.c.border),
                     ),
                     isDense: true,
                   ),
@@ -1025,7 +626,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
                   padding: const EdgeInsets.symmetric(
                       horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
-                    border: Border.all(color: Colors.grey.shade300),
+                    border: Border.all(color: context.c.border),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
@@ -1049,15 +650,15 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
         ),
 
         if (filtered.isEmpty)
-          const Expanded(
+          Expanded(
             child: Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.pets, size: 56, color: Colors.grey),
-                  SizedBox(height: 12),
+                  Icon(Icons.pets, size: 56, color: context.c.textSub),
+                  const SizedBox(height: 12),
                   Text('No hay mascotas que mostrar',
-                      style: TextStyle(color: Colors.grey)),
+                      style: TextStyle(color: context.c.textSub)),
                 ],
               ),
             ),
@@ -1067,7 +668,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
               itemCount: filtered.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (_, i) => _PetAdminCard(
                 petMap: filtered[i],
                 onEdit:   () => _editPetDialog(filtered[i]),
@@ -1079,7 +680,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     );
   }
 
-  // ── Tab 4: Usuarios ──────────────────────────────────────
+  // Tab 4: Usuarios
 
   Widget _usersTab() {
     if (_loadingUsers) return const Center(child: CircularProgressIndicator());
@@ -1087,14 +688,14 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: _users.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
+      separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (_, i) {
         final u    = _users[i];
         final role = u['role'] as String? ?? 'adoptante';
         return ListTile(
           contentPadding: const EdgeInsets.symmetric(vertical: 6),
           leading: CircleAvatar(
-            backgroundColor: _roleColor(role).withOpacity(0.15),
+            backgroundColor: _roleColor(role).withValues(alpha: 0.15),
             child: Icon(_roleIcon(role), color: _roleColor(role), size: 20),
           ),
           title: Text(
@@ -1104,7 +705,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
           subtitle: Text(role,
               style: TextStyle(color: _roleColor(role), fontSize: 12)),
           trailing: IconButton(
-            icon: const Icon(Icons.edit_outlined, color: Colors.grey),
+            icon: Icon(Icons.edit_outlined, color: context.c.textSub),
             onPressed: () => _changeRole(u['id'] as String, role),
             tooltip: 'Cambiar rol',
           ),
@@ -1113,42 +714,21 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
     );
   }
 
-  // ── Helpers ───────────────────────────────────────────────
+  // Helpers
 
   Widget _errorView(String error, VoidCallback onRetry) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.error_outline, size: 48, color: Colors.red),
-            const SizedBox(height: 12),
-            const Text('Error al cargar datos',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 8),
-            Text(error,
-                style: const TextStyle(color: Colors.grey, fontSize: 12),
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Reintentar'),
-            ),
-          ],
-        ),
-      ),
+    return ErrorState(
+      title: 'Error al cargar datos',
+      message: error,
+      onRetry: onRetry,
     );
   }
 
   Color _roleColor(String role) {
     switch (role) {
-      case 'admin':   return const Color(0xFF1A237E);
-      case 'refugio': return const Color(0xFFFF6B35);
-      default:        return const Color(0xFF2D6A4F);
+      case 'admin':   return context.c.ink;
+      case 'refugio': return context.c.primary;
+      default:        return context.c.success;
     }
   }
 
@@ -1161,7 +741,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen>
   }
 }
 
-// ── Pet card para el admin ────────────────────────────────────
+// Pet card para el admin
 
 class _PetAdminCard extends StatelessWidget {
   final Map<String, dynamic> petMap;
@@ -1194,11 +774,11 @@ class _PetAdminCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.c.card,
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.06),
+            color: context.c.shadow,
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
@@ -1213,11 +793,12 @@ class _PetAdminCard extends StatelessWidget {
             child: SizedBox(
               width: 90,
               height: 90,
-              child: imageUrl != null
-                  ? Image.network(imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _placeholder())
-                  : _placeholder(),
+              child: RemoteImage(
+                url: imageUrl,
+                width: 90,
+                height: 90,
+                placeholderIconSize: 30,
+              ),
             ),
           ),
 
@@ -1243,12 +824,12 @@ class _PetAdminCard extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: AppTheme.secondary.withOpacity(0.12),
+                            color: context.c.ink.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Text('Adoptado',
+                          child: Text('Adoptado',
                               style: TextStyle(
-                                  color: AppTheme.secondary,
+                                  color: context.c.ink,
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold)),
                         ),
@@ -1256,21 +837,21 @@ class _PetAdminCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(breed ?? species,
-                      style: const TextStyle(
-                          color: Colors.grey, fontSize: 12)),
+                      style: TextStyle(
+                          color: context.c.textSub, fontSize: 12)),
                   Text(ageLabel,
-                      style: const TextStyle(
-                          color: Colors.grey, fontSize: 12)),
+                      style: TextStyle(
+                          color: context.c.textSub, fontSize: 12)),
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(Icons.home_work_outlined,
-                          size: 11, color: Colors.grey),
+                      Icon(Icons.home_work_outlined,
+                          size: 11, color: context.c.textSub),
                       const SizedBox(width: 3),
                       Expanded(
                         child: Text(shelterName,
-                            style: const TextStyle(
-                                color: Colors.grey, fontSize: 11),
+                            style: TextStyle(
+                                color: context.c.textSub, fontSize: 11),
                             overflow: TextOverflow.ellipsis),
                       ),
                     ],
@@ -1285,14 +866,14 @@ class _PetAdminCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
-                icon: const Icon(Icons.edit_outlined,
-                    color: AppTheme.primary, size: 20),
+                icon: Icon(Icons.edit_outlined,
+                    color: context.c.primary, size: 20),
                 tooltip: 'Editar',
                 onPressed: onEdit,
               ),
               IconButton(
-                icon: const Icon(Icons.delete_outline,
-                    color: Colors.red, size: 20),
+                icon: Icon(Icons.delete_outline,
+                    color: context.c.danger, size: 20),
                 tooltip: 'Eliminar',
                 onPressed: onDelete,
               ),
@@ -1302,99 +883,9 @@ class _PetAdminCard extends StatelessWidget {
       ),
     );
   }
-
-  Widget _placeholder() => Container(
-        color: const Color(0xFFF5F5F5),
-        child: const Center(
-            child: Icon(Icons.pets, color: Colors.grey, size: 30)),
-      );
 }
 
-// ── Stat card ────────────────────────────────────────────────
+// Stat card
 
-class _StatCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color color;
+// Botón de selección (especie/género)
 
-  const _StatCard({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.07),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.2)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Icon(icon, color: color, size: 28),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(value,
-                  style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: color)),
-              Text(label,
-                  style: const TextStyle(
-                      color: Colors.grey, fontSize: 12)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Botón de selección (especie/género) ──────────────────────
-
-class _SelectBtn extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final Color selectedColor;
-  final VoidCallback? onTap;
-
-  const _SelectBtn({
-    required this.label,
-    required this.selected,
-    required this.selectedColor,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? selectedColor : const Color(0xFFF5F5F5),
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              color: selected ? Colors.white : Colors.black87,
-              fontWeight:
-                  selected ? FontWeight.w600 : FontWeight.normal,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
