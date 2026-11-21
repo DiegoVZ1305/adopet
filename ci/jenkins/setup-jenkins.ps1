@@ -54,7 +54,18 @@ function Invoke-Jenkins {
         [string] $Method = 'GET',
         [object] $Body,
         [string] $ContentType,
-        [hashtable] $ExtraHeaders
+        [hashtable] $ExtraHeaders,
+
+        # Jenkins responde 302 a varios POST de administracion
+        # (checkUpdatesServer, installNecessaryPlugins). Invoke-WebRequest
+        # pierde la cabecera Authorization al seguir una redireccion, asi que
+        # llega a la pagina de destino como anonimo y, con el acceso anonimo
+        # denegado (FullControlOnceLoggedIn), Jenkins devuelve 403. Parece un
+        # fallo de permisos y no lo es: el POST ya se ejecuto.
+        #
+        # Con -NoFollow la peticion se queda en el 302, que es justamente la
+        # confirmacion de que se acepto.
+        [switch] $NoFollow
     )
     $h = $headers.Clone()
     if ($ExtraHeaders) { foreach ($k in $ExtraHeaders.Keys) { $h[$k] = $ExtraHeaders[$k] } }
@@ -68,7 +79,20 @@ function Invoke-Jenkins {
     }
     if ($PSBoundParameters.ContainsKey('Body'))        { $req['Body'] = $Body }
     if ($PSBoundParameters.ContainsKey('ContentType')) { $req['ContentType'] = $ContentType }
-    Invoke-WebRequest @req
+
+    if (-not $NoFollow) { return Invoke-WebRequest @req }
+
+    # MaximumRedirection 0 hace que PowerShell 5.1 escriba un error por el 3xx
+    # aunque devuelva la respuesta. -ErrorAction SilentlyContinue local evita
+    # que el $ErrorActionPreference = 'Stop' del script lo vuelva terminante.
+    $req['MaximumRedirection'] = 0
+    $req['ErrorAction']        = 'SilentlyContinue'
+
+    $resp = Invoke-WebRequest @req
+    if ($null -eq $resp) {
+        throw "Jenkins no respondio a $Method $Path."
+    }
+    return $resp
 }
 
 function Get-Crumb {
@@ -118,7 +142,7 @@ if ($missing.Count -eq 0) {
 
     Write-Host '==> Actualizando catalogo de plugins...' -ForegroundColor Cyan
     try {
-        Invoke-Jenkins -Path '/pluginManager/checkUpdatesServer' -Method POST -ExtraHeaders $crumb | Out-Null
+        Invoke-Jenkins -Path '/pluginManager/checkUpdatesServer' -Method POST -ExtraHeaders $crumb -NoFollow | Out-Null
     } catch {
         Write-Host '    (no se pudo refrescar el catalogo; se intenta instalar igual)' -ForegroundColor Yellow
     }
@@ -128,7 +152,7 @@ if ($missing.Count -eq 0) {
 
     Write-Host '==> Instalando plugins (incluye dependencias)...' -ForegroundColor Cyan
     $crumb = Get-Crumb
-    Invoke-Jenkins -Path '/pluginManager/installNecessaryPlugins' -Method POST -Body $xml -ContentType 'text/xml' -ExtraHeaders $crumb | Out-Null
+    Invoke-Jenkins -Path '/pluginManager/installNecessaryPlugins' -Method POST -Body $xml -ContentType 'text/xml' -ExtraHeaders $crumb -NoFollow | Out-Null
 
     # Espera a que el update center termine.
     $deadline = (Get-Date).AddMinutes(10)
@@ -156,7 +180,7 @@ if ($missing.Count -eq 0) {
         Write-Host '==> Reinicio seguro de Jenkins para activar los plugins...' -ForegroundColor Cyan
         $crumb = Get-Crumb
         try {
-            Invoke-Jenkins -Path '/safeRestart' -Method POST -ExtraHeaders $crumb | Out-Null
+            Invoke-Jenkins -Path '/safeRestart' -Method POST -ExtraHeaders $crumb -NoFollow | Out-Null
         } catch {
             Write-Host '    (la peticion de reinicio corto la conexion; es normal)' -ForegroundColor Yellow
         }
