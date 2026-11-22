@@ -23,8 +23,26 @@ Hay dos suites y `flutter test` corre las dos:
 | BDD en Gherkin | `test/bdd/*.feature` | 34 escenarios: inicio de sesión, registro, filtro de mascotas, solicitudes de adopción, donaciones, permisos por rol y búsqueda sin IA |
 
 Los escenarios BDD están escritos en Gherkin, en español, y `bdd_widget_test`
-los traduce a widget tests con `build_runner`. Después de editar cualquier
-`.feature` hay que regenerarlos:
+los traduce a widget tests con `build_runner`. Para correrlos hay un atajo que
+genera, ejecuta e imprime el resultado escenario por escenario:
+
+```powershell
+.\tool\bdd.ps1              # genera, ejecuta y muestra los 34 escenarios
+.\tool\bdd.ps1 -SinGenerar  # sin regenerar, cuando no se tocaron los .feature
+```
+
+```
+Característica: Registro de donaciones
+  test/bdd/donaciones.feature
+
+  ✔ Escenario: El refugio confirma haber recibido el dinero
+      ✔ Dado que registro una donación de {150.0} bolivianos
+      ✔ Cuando el refugio pasa la donación a {'confirmed'}
+      ✔ Entonces la donación está confirmada
+      ✔ Y la donación se muestra como {'Confirmada'}
+```
+
+A mano, si se prefiere:
 
 ```sh
 dart run build_runner build      # tras tocar un .feature

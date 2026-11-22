@@ -14,6 +14,8 @@ el Jenkins que corre en esta máquina (`http://localhost:8080`).
 | `../../build.yaml` | Opciones de `build_runner` para generar las pruebas BDD desde los `.feature`. |
 | `../../tool/cucumber_report.dart` | Convierte el JSON de `flutter test` en Cucumber JSON. |
 | `../../tool/cucumber_html.dart` | Dibuja el reporte HTML del BDD a partir de ese Cucumber JSON. |
+| `../../tool/cucumber_pretty.dart` | Imprime ese mismo Cucumber JSON en la terminal, con colores. |
+| `../../tool/bdd.ps1` | Atajo para la terminal: genera, ejecuta y muestra los escenarios. |
 
 ## Reparación de la instalación de plugins (ya aplicada)
 
@@ -155,7 +157,35 @@ emulador conectado. El Jenkins de esta máquina corre como servicio de
 | Configuración | `build.yaml` | Dónde van los pasos y los hooks, y los imports de los archivos generados. |
 | Etiqueta | `dart_test.yaml` | Declara la etiqueta `bdd` que separa las dos etapas de pruebas. |
 
-En local:
+En local, lo normal es el script, que hace lo mismo que la etapa del pipeline
+e imprime el resultado al estilo del formateador *pretty* de Cucumber:
+
+```powershell
+.\tool\bdd.ps1              # genera, ejecuta y muestra escenario por escenario
+.\tool\bdd.ps1 -SinGenerar  # sin regenerar, cuando no se tocaron los .feature
+```
+
+```
+Característica: Registro de donaciones
+  test/bdd/donaciones.feature
+
+  ✘ Escenario: Una donación recién registrada queda por confirmar
+      ✔ Dado que registro una donación de {150.0} bolivianos
+      ✔ Entonces la donación está declarada
+      ✘ Y la donación se muestra como {'Confirmada'}
+          Expected: 'Confirmada'
+            Actual: 'Por confirmar'
+      – Y el monto se muestra como {'Bs. 150.00'}
+```
+
+El script guarda la salida de `flutter test` en
+`build/reports/bdd-salida.log` en vez de imprimirla, y solo la enseña si la
+ejecución no llegó a producir resultados. No es por esconderla: los dos
+reporters de `flutter test` imprimen la ruta absoluta del archivo en cada
+línea, entremezclan las suites —corren en paralelo— y ninguno muestra los
+pasos, que es lo que se quiere leer de un escenario.
+
+Los comandos sueltos, si hacen falta:
 
 ```sh
 dart run build_runner build      # tras editar cualquier .feature
