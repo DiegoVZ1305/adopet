@@ -1,0 +1,42 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<flow-definition plugin="workflow-job">
+  <actions/>
+  <description>Pruebas BDD de Adopet: escenarios en Gherkin (test/bdd/*.feature) ejecutados con bdd_widget_test, con reporte Cucumber JSON y HTML. Job separado del CI del proyecto: un escenario en rojo deja este build UNSTABLE y no afecta a Adopet-CI. Definido en ci/jenkins/Jenkinsfile.bdd.</description>
+  <keepDependencies>false</keepDependencies>
+  <properties>
+    <jenkins.model.BuildDiscarderProperty>
+      <strategy class="hudson.tasks.LogRotator">
+        <daysToKeep>-1</daysToKeep>
+        <numToKeep>20</numToKeep>
+        <artifactDaysToKeep>-1</artifactDaysToKeep>
+        <artifactNumToKeep>10</artifactNumToKeep>
+      </strategy>
+    </jenkins.model.BuildDiscarderProperty>
+  </properties>
+  <definition class="org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition" plugin="workflow-cps">
+    <scm class="hudson.plugins.git.GitSCM" plugin="git">
+      <configVersion>2</configVersion>
+      <userRemoteConfigs>
+        <hudson.plugins.git.UserRemoteConfig>
+          <url>@@REPO_URL@@</url>
+        </hudson.plugins.git.UserRemoteConfig>
+      </userRemoteConfigs>
+      <branches>
+        <hudson.plugins.git.BranchSpec>
+          <name>*/@@BRANCH@@</name>
+        </hudson.plugins.git.BranchSpec>
+      </branches>
+      <doGenerateSubmoduleConfigurations>false</doGenerateSubmoduleConfigurations>
+      <submoduleCfg class="empty-list"/>
+      <extensions/>
+    </scm>
+    <scriptPath>ci/jenkins/Jenkinsfile.bdd</scriptPath>
+    <lightweight>true</lightweight>
+  </definition>
+  <!-- Sin SCMTrigger propio: lo dispara Adopet-CI al terminar, y a mano
+       cuando se quiera ejecutar solo los escenarios. Si se prefiere que
+       tambien vigile el repositorio por su cuenta, basta con anadir aqui el
+       mismo bloque hudson.triggers.SCMTrigger que tiene job-config.xml. -->
+  <triggers/>
+  <disabled>false</disabled>
+</flow-definition>

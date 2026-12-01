@@ -21,6 +21,7 @@ param(
     [Parameter(Mandatory = $true)] [string] $JenkinsToken,
     [string] $JenkinsUrl = 'http://localhost:8080',
     [string] $JobName    = 'Adopet-CI',
+    [string] $BddJobName = 'Adopet-BDD',
     [string] $RepoUrl    = 'https://github.com/DiegoVZ1305/adopet.git',
     [string] $Branch     = 'main',
     [switch] $SkipBuild
@@ -36,6 +37,7 @@ $requiredPlugins = @(
     'workflow-aggregator',  # suite completa de Pipeline
     'git',                  # checkout del repositorio (Pipeline script from SCM)
     'pipeline-graph-view',  # vista grafica de etapas
+    'pipeline-build-step',  # step "build job:" con el que el CI dispara el job de BDD
     'junit',                # reporte de pruebas
     'cucumber-reports',     # reporte de los escenarios BDD (lee cucumber.json)
     'htmlpublisher',        # publica el HTML del reporte BDD
@@ -192,32 +194,49 @@ if ($missing.Count -eq 0) {
     $crumb = Get-Crumb
 }
 
-# -------------------------------------------------------------------- job ----
-Write-Host ("==> Configurando el job '{0}'..." -f $JobName) -ForegroundColor Cyan
+# ------------------------------------------------------------------- jobs ----
+# Son dos jobs: el CI del proyecto y, separado, el de los escenarios BDD. El
+# segundo lo dispara el primero al terminar, sin esperarlo, para que un
+# escenario en rojo no deje el CI en rojo.
+function Set-JenkinsJob {
+    param(
+        [Parameter(Mandatory = $true)] [string] $Name,
+        [Parameter(Mandatory = $true)] [string] $TemplateFile
+    )
 
-$templatePath = Join-Path $scriptDir 'job-config.xml'
-if (-not (Test-Path $templatePath)) { throw "No se encontro $templatePath" }
+    Write-Host ("==> Configurando el job '{0}'..." -f $Name) -ForegroundColor Cyan
 
-$config = (Get-Content -Path $templatePath -Raw -Encoding UTF8).Replace('@@REPO_URL@@', $RepoUrl).Replace('@@BRANCH@@', $Branch)
-$bytes  = [Text.Encoding]::UTF8.GetBytes($config)
+    $templatePath = Join-Path $scriptDir $TemplateFile
+    if (-not (Test-Path $templatePath)) { throw "No se encontro $templatePath" }
 
-$crumb  = Get-Crumb
-$exists = $false
-try {
-    Invoke-Jenkins -Path ('/job/{0}/api/json' -f $JobName) | Out-Null
-    $exists = $true
-} catch { }
+    $config = (Get-Content -Path $templatePath -Raw -Encoding UTF8).Replace('@@REPO_URL@@', $RepoUrl).Replace('@@BRANCH@@', $Branch)
+    $bytes  = [Text.Encoding]::UTF8.GetBytes($config)
 
-if ($exists) {
-    Invoke-Jenkins -Path ('/job/{0}/config.xml' -f $JobName) -Method POST -Body $bytes -ContentType 'application/xml' -ExtraHeaders $crumb | Out-Null
-    Write-Host '    Job actualizado.' -ForegroundColor Green
-} else {
-    Invoke-Jenkins -Path ('/createItem?name={0}' -f $JobName) -Method POST -Body $bytes -ContentType 'application/xml' -ExtraHeaders $crumb | Out-Null
-    Write-Host '    Job creado.' -ForegroundColor Green
+    $jobCrumb = Get-Crumb
+    $exists   = $false
+    try {
+        Invoke-Jenkins -Path ('/job/{0}/api/json' -f $Name) | Out-Null
+        $exists = $true
+    } catch { }
+
+    if ($exists) {
+        Invoke-Jenkins -Path ('/job/{0}/config.xml' -f $Name) -Method POST -Body $bytes -ContentType 'application/xml' -ExtraHeaders $jobCrumb | Out-Null
+        Write-Host '    Job actualizado.' -ForegroundColor Green
+    } else {
+        Invoke-Jenkins -Path ('/createItem?name={0}' -f $Name) -Method POST -Body $bytes -ContentType 'application/xml' -ExtraHeaders $jobCrumb | Out-Null
+        Write-Host '    Job creado.' -ForegroundColor Green
+    }
+
+    Write-Host ('    URL: {0}/job/{1}/' -f $JenkinsUrl, $Name)
 }
 
+# El de BDD va primero: asi ya existe cuando el CI termine y lo dispare. Al
+# reves, el primer CI avisaria de que no lo encuentra (sin fallar).
+Set-JenkinsJob -Name $BddJobName -TemplateFile 'job-config-bdd.xml'
+Set-JenkinsJob -Name $JobName    -TemplateFile 'job-config.xml'
+
 Write-Host ('    Repositorio: {0} (rama {1})' -f $RepoUrl, $Branch)
-Write-Host ('    URL: {0}/job/{1}/' -f $JenkinsUrl, $JobName)
+$crumb = Get-Crumb
 
 # ------------------------------------------------------------------ build ----
 if ($SkipBuild) {
@@ -283,6 +302,10 @@ $color = 'Red'
 if ($result -eq 'SUCCESS')  { $color = 'Green' }
 if ($result -eq 'UNSTABLE') { $color = 'Yellow' }
 Write-Host ('==> Build #{0}: {1}' -f $buildNumber, $result) -ForegroundColor $color
+
+# El CI dispara el job de BDD en su bloque post, pase lo que pase, y sin
+# esperarlo. Para cuando este script termina suele estar aun corriendo.
+Write-Host ('    Escenarios BDD: {0}/job/{1}/ (lo lanza el CI al terminar)' -f $JenkinsUrl, $BddJobName) -ForegroundColor Cyan
 
 if ($result -ne 'SUCCESS') {
     Write-Host '--- ultimas lineas de consola ---' -ForegroundColor Yellow

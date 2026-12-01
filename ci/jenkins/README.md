@@ -7,9 +7,11 @@ el Jenkins que corre en esta máquina (`http://localhost:8080`).
 
 | Archivo | Para qué sirve |
 | --- | --- |
-| `../../Jenkinsfile` | Pipeline declarativo: dependencias, análisis, formato, pruebas unitarias, escenarios BDD, APK y web. |
-| `job-config.xml` | Definición del job de Jenkins (plantilla; el script sustituye repo y rama). |
-| `setup-jenkins.ps1` | Instala plugins, crea/actualiza el job y lanza el primer build. |
+| `../../Jenkinsfile` | Pipeline del proyecto: dependencias, análisis, formato, pruebas unitarias, APK y web. |
+| `Jenkinsfile.bdd` | Pipeline **separado** de los escenarios BDD, con su reporte Cucumber. Lo dispara el anterior. |
+| `job-config.xml` | Definición del job `Adopet-CI` (plantilla; el script sustituye repo y rama). |
+| `job-config-bdd.xml` | Definición del job `Adopet-BDD`. |
+| `setup-jenkins.ps1` | Instala plugins, crea/actualiza **los dos jobs** y lanza el primer build. |
 | `install-plugins-offline.py` | Instala plugins escribiendo en `JENKINS_HOME`, sin pasar por la UI. Para reparar una instalación de plugins a medias. |
 | `../../build.yaml` | Opciones de `build_runner` para generar las pruebas BDD desde los `.feature`. |
 | `../../tool/cucumber_report.dart` | Convierte el JSON de `flutter test` en Cucumber JSON. |
@@ -73,6 +75,54 @@ Para usar el repositorio local en vez de GitHub:
 > **commiteado** en la rama que el job vigila (`main`), porque Jenkins hace
 > checkout del commit, no del directorio de trabajo.
 
+## Los dos jobs
+
+Las pruebas BDD están **separadas del CI del proyecto**, en su propio job y con
+su propio `Jenkinsfile`:
+
+| Job | Definición | Qué hace | Si algo falla |
+| --- | --- | --- | --- |
+| `Adopet-CI` | `../../Jenkinsfile` | Análisis, formato, pruebas unitarias, APK y web | Rojo (FAILURE) |
+| `Adopet-BDD` | `Jenkinsfile.bdd` | Solo los 34 escenarios de Gherkin, con reporte Cucumber | Amarillo (UNSTABLE) |
+
+```
+Adopet-CI  ──  analyze → formato → unitarias → APK → web
+                                                       │
+                                     post { always }   │  build job: 'Adopet-BDD', wait: false
+                                                       ▼
+Adopet-BDD ──  pub get → build_runner → flutter test --tags bdd → Cucumber JSON + HTML
+```
+
+Por qué así, que es lo que hay que poder defender:
+
+- **Un escenario en rojo no bloquea nada.** Antes, la etapa BDD llamaba a
+  `error()`: un escenario fallido dejaba el build en rojo y las etapas de APK y
+  web **no llegaban a ejecutarse**, aunque la compilación no tuviera nada que
+  ver. Ahora el APK y la web ya están compilados y archivados cuando el BDD
+  empieza.
+- **El BDD no se marca como fallido por un escenario.** Usa `unstable()` en vez
+  de `error()`: el job queda amarillo, con el reporte Cucumber publicado para
+  ver cuál cayó. Un escenario en rojo es información sobre la aplicación, no una
+  avería del CI.
+- **Lo que sí deja el job de BDD en rojo** es un fallo de infraestructura: que
+  no haya Flutter, que `flutter pub get` falle o que un `.feature` tenga Gherkin
+  inválido y `build_runner` no pueda generar las pruebas. Ahí no se ha probado
+  nada, y eso sí hay que mirarlo.
+- **`wait: false`** al disparar el job. El CI no espera el resultado del BDD, así
+  que el resultado del BDD no puede cambiar el del CI ni alargar su duración.
+- **Se puede lanzar solo.** Para ver los escenarios no hay que pagar los cuatro
+  minutos de compilación del proyecto: *Build with Parameters* en `Adopet-BDD`
+  y en ~30 s está el reporte.
+
+El parámetro `REGENERAR` del job de BDD (activado por defecto) decide si se
+ejecuta `build_runner` antes de probar. Desactivarlo ahorra unos segundos
+cuando no se tocó ningún `.feature`.
+
+El `build job:` del bloque `post` va envuelto en un `try`: si el job
+`Adopet-BDD` no existe todavía, el CI escribe un aviso y sigue. Lo crea
+`setup-jenkins.ps1`, que ahora configura los dos jobs (el de BDD primero, para
+que exista cuando el CI lo busque).
+
 ## Qué hace el pipeline
 
 | Etapa | Comando | Falla el build? |
@@ -83,13 +133,12 @@ Para usar el repositorio local en vez de GitHub:
 | Análisis estático | `flutter analyze` | sí, ante cualquier aviso |
 | Formato | `dart format --set-exit-if-changed` | no, solo avisa |
 | Pruebas unitarias | `flutter test --exclude-tags bdd --coverage` + reporte JUnit | sí |
-| Pruebas BDD (Cucumber) | `build_runner` + `flutter test --tags bdd` + Cucumber JSON y HTML | sí |
 | APK Android | `flutter build apk --debug\|--release` | sí |
 | Web | `flutter build web --release` + zip | sí |
 
-Son **nueve etapas**. Las dos de pruebas están separadas a propósito: cada una
-produce su propio reporte y `--exclude-tags bdd` / `--tags bdd` evita que los
-34 escenarios de Gherkin se ejecuten dos veces.
+Son **ocho etapas**. Los escenarios BDD no están aquí: tienen su propio job,
+`Adopet-BDD`, que este pipeline dispara al terminar. La separación está
+explicada abajo, en [Los dos jobs](#los-dos-jobs).
 
 Las etapas corren **en serie** a propósito. En un pipeline declarativo, las
 ramas de un bloque `parallel` que no declaran su propio `agent` comparten el
@@ -107,16 +156,27 @@ Los parámetros los declara el `Jenkinsfile`, así que aparecen en la interfaz
 
 ### Artefactos que archiva
 
+`Adopet-CI`:
+
 - `build/app/outputs/flutter-apk/*.apk`
 - `build/adopet-web.zip`
-- `build/reports/**`, que incluye:
-  - `junit-unitarias.xml` y `junit-bdd.xml` — los dos los lee el step `junit`
-    (`testResults: 'build/reports/junit-*.xml'`), así que el historial de
-    pruebas de Jenkins cuenta las unitarias y los escenarios juntos.
-  - `cucumber.json` — Cucumber JSON, lo que consume el plugin `cucumber-reports`.
-  - `cucumber-html/` — el mismo reporte en HTML, publicado con `publishHTML`.
-  - `test-report.json` y `bdd-report.json` — la salida cruda de `flutter test`.
+- `build/reports/junit-unitarias.xml` — lo lee el step `junit`, y de ahí sale el
+  historial de pruebas del job. El patrón es ese archivo y no `junit-*.xml`: el
+  workspace se reutiliza entre builds, y un `junit-bdd.xml` viejo —de cuando el
+  BDD corría aquí— haría que el job siguiera contando escenarios que ya no
+  ejecuta.
+- `build/reports/test-report.json` — la salida cruda de `flutter test`.
 - `coverage/lcov.info`
+
+`Adopet-BDD`:
+
+- `build/reports/cucumber.json` — Cucumber JSON, lo que consume el plugin
+  `cucumber-reports`.
+- `build/reports/cucumber-html/` — el mismo reporte en HTML, publicado con
+  `publishHTML` como *Reporte BDD (Cucumber)*.
+- `build/reports/junit-bdd.xml` — los 34 escenarios en el historial de pruebas
+  de este job.
+- `build/reports/bdd-report.json` — la salida cruda de `flutter test --tags bdd`.
 
 ## Pruebas BDD con Cucumber
 
@@ -319,12 +379,15 @@ global de `SYSTEM`, que requeriría permisos de administrador.
 - Flutter 3.47.8 (Dart 3.13.7) en `C:\src\flutter`, JDK 21, Android SDK 37.0.0
   con todas las licencias aceptadas.
 - `flutter build apk --debug` → `app-debug.apk` generado correctamente.
-- **Job `Adopet-CI`, build #4: SUCCESS en 7,2 min**, con el pipeline de 8 etapas
-  anterior al BDD (76 plugins activos, 0 con dependencias insatisfechas).
-  Artefactos archivados: `app-debug.apk`, `adopet-web.zip`, `junit.xml`,
-  `test-report.json`, `lcov.info`. Los builds siguientes son más rápidos: las
-  cachés de pub y Gradle ya están calientes en
-  `C:\ProgramData\Jenkins\caches\`.
+- **Job `Adopet-CI`, build #7: SUCCESS en 4 min 1 s**, con el pipeline de nueve
+  etapas (BDD incluido, antes de separarlo en dos jobs). Duración por etapa:
+  `flutter analyze` 60 s, web 92 s, APK 33 s, BDD 27 s, unitarias 13 s.
+  Historial de pruebas: **158 casos, 0 fallos** (124 unitarias + 34 escenarios).
+  Reporte Cucumber generado por el plugin y archivados `app-debug.apk`,
+  `adopet-web.zip`, `cucumber.json`, los dos JUnit XML y `lcov.info`.
+  El build #4 fue el primer verde (7,2 min, pipeline de 8 etapas sin BDD); los
+  siguientes son más rápidos porque las cachés de pub y Gradle ya están
+  calientes en `C:\ProgramData\Jenkins\caches\`.
 
 ### Las etapas de pruebas, ejecutadas tal como las lanza el pipeline
 
@@ -348,19 +411,23 @@ estaba después de la prueba.
 
 ### Lo que falta ejecutar en Jenkins
 
-El build con las nueve etapas **todavía no se ha lanzado**: el API de Jenkins
-pide autenticación (`403` sin token) y el token lo tienes que generar tú. Falta,
-en este orden:
+El pipeline completo ya se ejecutó: **`Adopet-CI` #7, SUCCESS en 4 min 1 s**
+(21/11/2026), con las nueve etapas de entonces en verde, 158 pruebas (124
+unitarias + 34 escenarios), reporte Cucumber publicado por el plugin y APK y ZIP
+web archivados.
+
+Lo que **todavía no se ha lanzado** es la separación en dos jobs: el job
+`Adopet-BDD` no existe aún en este Jenkins. Falta, en este orden:
 
 1. Commitear estos cambios en `main` — Jenkins hace checkout del commit, no del
    working tree.
 2. `.\setup-jenkins.ps1 -JenkinsUser <usuario> -JenkinsToken <TU_TOKEN>`, que
-   ahora instala también `cucumber-reports` (`htmlpublisher` ya estaba) y
-   actualiza el job.
+   crea `Adopet-BDD`, actualiza `Adopet-CI` y lanza un build.
 
-Sin `cucumber-reports` el build **no falla**: el `try` del `post` escribe un
-aviso, y el reporte sigue visible como *Reporte BDD (Cucumber)* vía
-`publishHTML`, con el `cucumber.json` archivado.
+Mientras `Adopet-BDD` no exista, `Adopet-CI` **no falla**: el `try` del `post`
+escribe el aviso de que no pudo lanzarlo y el build termina igual. Lo mismo con
+`cucumber-reports`: sin el plugin, el reporte sigue visible como *Reporte BDD
+(Cucumber)* vía `publishHTML`, con el `cucumber.json` archivado.
 
 ## Problemas frecuentes
 

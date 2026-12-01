@@ -1,4 +1,9 @@
 // Pipeline de CI para Adopet (Flutter) - Jenkins sobre Windows
+//
+// Analiza, prueba lo unitario y compila (APK y web). Los escenarios BDD en
+// Gherkin NO corren aqui: estan en su propio job, ci/jenkins/Jenkinsfile.bdd,
+// que este pipeline dispara al terminar sin esperar su resultado. Asi un
+// escenario en rojo no deja este build en rojo ni impide que se compile.
 pipeline {
     agent any
 
@@ -90,9 +95,8 @@ pipeline {
             steps {
                 bat 'flutter pub get'
                 // junitreport convierte el JSON de "flutter test" en JUnit XML.
-                // Se activa aqui, una sola vez, porque lo usan las dos etapas
-                // de pruebas. Si la maquina esta sin red el paso falla en
-                // silencio y lo unico que se pierde es el detalle en Jenkins.
+                // Si la maquina esta sin red el paso falla en silencio y lo
+                // unico que se pierde es el detalle de las pruebas en Jenkins.
                 bat(returnStatus: true, script: 'dart pub global activate junitreport')
             }
         }
@@ -129,8 +133,8 @@ pipeline {
             steps {
                 script {
                     // --exclude-tags bdd deja fuera los escenarios de Gherkin,
-                    // que tienen su propia etapa y su propio reporte. Sin eso
-                    // correrian dos veces y los dos reportes se solaparian.
+                    // que tienen su propio job y su propio reporte. Sin eso se
+                    // ejecutarian dos veces, aqui y alli.
                     def status = bat(
                         returnStatus: true,
                         script: 'flutter test --exclude-tags bdd --coverage --reporter expanded --file-reporter json:build/reports/test-report.json'
@@ -146,39 +150,11 @@ pipeline {
             }
         }
 
-        // Escenarios BDD escritos en Gherkin (test/bdd/*.feature).
-        //
-        // bdd_widget_test los traduce a widget tests, asi que corren con
-        // "flutter test" y no hacen falta emulador ni flutter_driver: este
-        // Jenkins no tiene ningun dispositivo conectado.
-        stage('Pruebas BDD (Cucumber)') {
-            steps {
-                script {
-                    // Regenerar antes de correr: si alguien edito una feature y
-                    // no paso build_runner, el CI lo nota aqui en vez de
-                    // ejecutar una version vieja de los escenarios.
-                    bat 'dart run build_runner build'
-
-                    def status = bat(
-                        returnStatus: true,
-                        script: 'flutter test --tags bdd --reporter expanded --file-reporter json:build/reports/bdd-report.json'
-                    )
-
-                    // Cucumber JSON (para el plugin cucumber-reports) y un HTML
-                    // autocontenido (para htmlpublisher, que ya esta instalado).
-                    // Se generan incluso si hay escenarios en rojo: justo
-                    // entonces es cuando hace falta leerlos.
-                    bat 'dart run tool/cucumber_report.dart build/reports/bdd-report.json test/bdd build/reports/cucumber.json'
-                    bat 'dart run tool/cucumber_html.dart build/reports/cucumber.json build/reports/cucumber-html'
-
-                    bat(returnStatus: true, script: 'dart pub global run junitreport:tojunit --input build/reports/bdd-report.json --output build/reports/junit-bdd.xml')
-
-                    if (status != 0) {
-                        error("Fallaron escenarios BDD (codigo ${status}). Revisa el reporte Cucumber del build.")
-                    }
-                }
-            }
-        }
+        // Los escenarios BDD NO corren aqui: tienen su propio job, definido en
+        // ci/jenkins/Jenkinsfile.bdd, que este pipeline dispara al terminar
+        // (bloque post). Estan separados para que un escenario en rojo no
+        // bloquee el APK ni el build web, y para poder lanzarlos solos sin
+        // pagar la compilacion completa del proyecto.
 
         stage('APK Android') {
             steps {
@@ -204,35 +180,30 @@ pipeline {
 
     post {
         always {
+            // Solo las unitarias. El patron es explicito y no 'junit-*.xml':
+            // el workspace se reutiliza entre builds, y un junit-bdd.xml viejo
+            // -de cuando el BDD corria aqui- haria que este job siguiera
+            // contando escenarios que ya no ejecuta.
             junit allowEmptyResults: true,
-                  testResults: 'build/reports/junit-*.xml'
+                  testResults: 'build/reports/junit-unitarias.xml'
 
-            // Los dos reportes de Cucumber van envueltos en un try: dependen de
-            // plugins, y un step que no existe tumbaria el post entero. Asi, si
-            // falta el plugin, el build sigue y el JSON queda archivado.
+            // Dispara el job de los escenarios BDD, que vive aparte.
+            //
+            // wait: false para no alargar este build con los 30 s del BDD: su
+            // resultado se consulta en su propio job. Al no esperarlo, el
+            // resultado del BDD no puede cambiar el de este build, que es
+            // justo lo que se busca. El try cubre el caso de que el job no
+            // exista todavia (lo crea ci/jenkins/setup-jenkins.ps1): sin el,
+            // un job ausente tumbaria el post y con el el archivado.
             script {
                 try {
-                    cucumber fileIncludePattern: '**/cucumber.json',
-                             jsonReportDirectory: 'build/reports',
-                             sortingMethod: 'ALPHABETICAL'
+                    build job: 'Adopet-BDD', wait: false,
+                          parameters: [booleanParam(name: 'REGENERAR', value: true)]
+                    echo 'Lanzado el job Adopet-BDD con los escenarios de Gherkin.'
                 } catch (ignored) {
-                    echo 'AVISO: no se publico el reporte Cucumber nativo; ' +
-                         'falta el plugin cucumber-reports (lo instala ' +
-                         'ci/jenkins/setup-jenkins.ps1). El HTML y el JSON ' +
-                         'siguen publicados y archivados.'
-                }
-                try {
-                    publishHTML target: [
-                        reportName:             'Reporte BDD (Cucumber)',
-                        reportDir:              'build/reports/cucumber-html',
-                        reportFiles:            'index.html',
-                        keepAll:                true,
-                        alwaysLinkToLastBuild:  true,
-                        allowMissing:           true
-                    ]
-                } catch (ignored) {
-                    echo 'AVISO: no se publico el HTML del BDD ' +
-                         '(falta el plugin htmlpublisher).'
+                    echo 'AVISO: no se pudo lanzar el job Adopet-BDD. ' +
+                         'Crealo con ci/jenkins/setup-jenkins.ps1. Este build ' +
+                         'no se ve afectado.'
                 }
             }
 
@@ -240,14 +211,18 @@ pipeline {
                              allowEmptyArchive: true, fingerprint: true
             archiveArtifacts artifacts: 'build/adopet-web.zip',
                              allowEmptyArchive: true
-            archiveArtifacts artifacts: 'build/reports/**, coverage/lcov.info',
+            // Lista explicita, no 'build/reports/**': el workspace se
+            // reutiliza y ahi siguen los reportes BDD del ultimo build en que
+            // el BDD corria aqui. Archivarlos haria creer que este job todavia
+            // ejecuta escenarios. Los suyos los archiva el job Adopet-BDD.
+            archiveArtifacts artifacts: 'build/reports/junit-unitarias.xml, build/reports/test-report.json, coverage/lcov.info',
                              allowEmptyArchive: true
         }
         success {
-            echo "Build #${env.BUILD_NUMBER} correcto: unitarias y escenarios BDD en verde, APK (${params.ANDROID_BUILD_MODE}) y reportes archivados."
+            echo "Build #${env.BUILD_NUMBER} correcto: unitarias en verde, APK (${params.ANDROID_BUILD_MODE}) y reportes archivados. Los escenarios BDD van en el job Adopet-BDD."
         }
         unstable {
-            echo "Build #${env.BUILD_NUMBER} inestable: revisa el reporte de pruebas y el de Cucumber."
+            echo "Build #${env.BUILD_NUMBER} inestable: revisa el reporte de pruebas unitarias."
         }
         failure {
             echo "Build #${env.BUILD_NUMBER} fallido: revisa la consola de la etapa en rojo."

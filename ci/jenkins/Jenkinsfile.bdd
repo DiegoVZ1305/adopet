@@ -1,0 +1,175 @@
+// Pipeline de las pruebas BDD de Adopet - job separado del CI del proyecto.
+//
+// Vive aparte a proposito. El CI del proyecto (Jenkinsfile) analiza, prueba lo
+// unitario, compila el APK y la web; este job solo ejecuta los escenarios de
+// Gherkin y publica sus reportes. La separacion da dos cosas:
+//
+//   1. Un escenario en rojo no bloquea el APK ni el build web: esos ya se
+//      compilaron en el otro job, que ni se entera de este.
+//   2. Los escenarios se pueden lanzar solos, cuando se quiera, sin pagar los
+//      cuatro minutos de compilacion del proyecto.
+//
+// Este job NO se marca como FAILURE por un escenario fallido: lo deja
+// UNSTABLE (amarillo), con el reporte Cucumber publicado para ver cual cayo.
+// Un fallo de infraestructura (sin Flutter, sin dependencias, Gherkin
+// invalido) si lo deja en rojo: ahi no se ha probado nada y hay que mirarlo.
+pipeline {
+    agent any
+
+    parameters {
+        booleanParam(
+            name: 'REGENERAR',
+            defaultValue: true,
+            description: 'Ejecutar build_runner antes de probar. Necesario si se edito algun .feature.'
+        )
+    }
+
+    options {
+        timestamps()
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        disableConcurrentBuilds()
+    }
+
+    // Mismo bloque que el Jenkinsfile del proyecto: el servicio de Jenkins
+    // corre como LocalSystem y no hereda el PATH ni el JAVA_HOME del usuario.
+    // Esta duplicado porque unificarlo exigiria una shared library, que es mas
+    // infraestructura de la que este proyecto necesita. Aqui no hacen falta
+    // ANDROID_SDK_ROOT ni GRADLE_USER_HOME: este job no compila nada.
+    environment {
+        FLUTTER_HOME = 'C:\\src\\flutter'
+        JAVA_HOME    = 'C:\\Program Files\\Microsoft\\jdk-21.0.13.21-hotspot'
+        PUB_CACHE    = 'C:\\ProgramData\\Jenkins\\caches\\pub-cache'
+        PATH         = "${FLUTTER_HOME}\\bin;${PUB_CACHE}\\bin;${JAVA_HOME}\\bin;C:\\Program Files\\Git\\cmd;${PATH}"
+        // git rechaza el SDK de Flutter por "dubious ownership" cuando lo lee
+        // SYSTEM. Scope "command", el unico que git respeta sin tocar la
+        // configuracion global del sistema.
+        GIT_CONFIG_COUNT   = '1'
+        GIT_CONFIG_KEY_0   = 'safe.directory'
+        GIT_CONFIG_VALUE_0 = 'C:/src/flutter'
+        FLUTTER_SUPPRESS_ANALYTICS = 'true'
+        CI = 'true'
+    }
+
+    stages {
+
+        stage('Entorno') {
+            steps {
+                bat '''@echo off
+                    if not exist "%PUB_CACHE%"    mkdir "%PUB_CACHE%"
+                    if not exist "build\\reports" mkdir "build\\reports"
+                    echo ==== Versiones ====
+                    flutter --version
+                    dart --version
+                '''
+            }
+        }
+
+        stage('Dependencias') {
+            steps {
+                bat 'flutter pub get'
+                // Convierte el JSON de "flutter test" en JUnit XML, para que el
+                // historial de pruebas de Jenkins cuente los escenarios. Si la
+                // maquina esta sin red falla en silencio y lo unico que se
+                // pierde es ese detalle.
+                bat(returnStatus: true, script: 'dart pub global activate junitreport')
+            }
+        }
+
+        stage('Generar escenarios') {
+            when { expression { return params.REGENERAR } }
+            steps {
+                // Si alguien edito una feature y no paso build_runner, se nota
+                // aqui en vez de ejecutar una version vieja de los escenarios.
+                // Gherkin invalido rompe este paso, y debe romperlo: sin
+                // escenarios generados no hay nada que probar.
+                bat 'dart run build_runner build'
+            }
+        }
+
+        stage('Ejecutar escenarios') {
+            steps {
+                script {
+                    // El codigo de salida se guarda en vez de lanzarse: la
+                    // etapa de reportes tiene que correr tambien -sobre todo-
+                    // cuando hay escenarios en rojo.
+                    env.BDD_STATUS = bat(
+                        returnStatus: true,
+                        script: 'flutter test --tags bdd --reporter expanded --file-reporter json:build/reports/bdd-report.json'
+                    ).toString()
+                    echo "flutter test --tags bdd termino con codigo ${env.BDD_STATUS}"
+                }
+            }
+        }
+
+        stage('Reportes') {
+            steps {
+                // Cucumber JSON (lo lee el plugin cucumber-reports) y un HTML
+                // autocontenido (htmlpublisher). Se generan siempre: con
+                // escenarios en rojo es justo cuando hace falta leerlos.
+                bat 'dart run tool/cucumber_report.dart build/reports/bdd-report.json test/bdd build/reports/cucumber.json'
+                bat 'dart run tool/cucumber_html.dart build/reports/cucumber.json build/reports/cucumber-html'
+                bat(returnStatus: true, script: 'dart pub global run junitreport:tojunit --input build/reports/bdd-report.json --output build/reports/junit-bdd.xml')
+
+                script {
+                    if (env.BDD_STATUS != '0') {
+                        // unstable() marca el build en amarillo y sigue. No se
+                        // usa error(): un escenario en rojo es informacion
+                        // sobre la app, no una averia del CI, y el job del
+                        // proyecto no depende de este.
+                        unstable("Hay escenarios BDD en rojo (codigo ${env.BDD_STATUS}). El reporte Cucumber dice cuales.")
+                    } else {
+                        echo 'Todos los escenarios BDD en verde.'
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            junit allowEmptyResults: true, testResults: 'build/reports/junit-bdd.xml'
+
+            // Los dos publish van envueltos en try: en un pipeline declarativo
+            // un step de un plugin ausente tumbaria el post completo, y con el
+            // el archivado de artefactos.
+            script {
+                try {
+                    cucumber fileIncludePattern: '**/cucumber.json',
+                             jsonReportDirectory: 'build/reports',
+                             sortingMethod: 'ALPHABETICAL'
+                } catch (ignored) {
+                    echo 'AVISO: falta el plugin cucumber-reports (lo instala ' +
+                         'ci/jenkins/setup-jenkins.ps1). El HTML y el JSON ' +
+                         'siguen publicados y archivados.'
+                }
+                try {
+                    publishHTML target: [
+                        reportName:            'Reporte BDD (Cucumber)',
+                        reportDir:             'build/reports/cucumber-html',
+                        reportFiles:           'index.html',
+                        keepAll:               true,
+                        alwaysLinkToLastBuild: true,
+                        allowMissing:          true
+                    ]
+                } catch (ignored) {
+                    echo 'AVISO: falta el plugin htmlpublisher; no se publico el HTML del BDD.'
+                }
+            }
+
+            archiveArtifacts artifacts: 'build/reports/cucumber.json, build/reports/bdd-report.json, build/reports/junit-bdd.xml, build/reports/cucumber-html/**',
+                             allowEmptyArchive: true
+        }
+        success {
+            echo "BDD #${env.BUILD_NUMBER}: todos los escenarios de Gherkin en verde."
+        }
+        unstable {
+            echo "BDD #${env.BUILD_NUMBER}: hay escenarios en rojo. Abre 'Cucumber reports' " +
+                 "o 'Reporte BDD (Cucumber)' en este build. El CI del proyecto no se ve afectado."
+        }
+        failure {
+            echo "BDD #${env.BUILD_NUMBER} fallido antes de poder probar: revisa la etapa en " +
+                 "rojo (entorno, dependencias o Gherkin invalido)."
+        }
+    }
+}

@@ -56,13 +56,22 @@ implementarlo; el generador nunca sobrescribe un archivo de pasos que ya exista.
 
 ### Integración continua
 
-El pipeline de Jenkins (`Jenkinsfile`) corre nueve etapas: entorno, limpieza
-opcional, dependencias, `flutter analyze`, formato (solo avisa), pruebas
-unitarias, escenarios BDD con reporte Cucumber, APK de Android y build web.
+Son **dos jobs de Jenkins, a propósito separados**:
 
-`ci/jenkins/README.md` tiene el detalle: cómo levantarlo, cómo se convierten los
-resultados de `flutter test` en Cucumber JSON y HTML, y los fallos que fue
-encontrando.
+| Job | Pipeline | Qué corre |
+| --- | --- | --- |
+| `Adopet-CI` | `Jenkinsfile` | Ocho etapas: entorno, limpieza opcional, dependencias, `flutter analyze`, formato (solo avisa), pruebas unitarias, APK de Android y build web |
+| `Adopet-BDD` | `ci/jenkins/Jenkinsfile.bdd` | Solo los 34 escenarios de Gherkin, con reporte Cucumber JSON y HTML |
+
+`Adopet-CI` dispara `Adopet-BDD` al terminar, sin esperar su resultado. Así un
+escenario en rojo deja el job de BDD en **amarillo** (`UNSTABLE`) con su reporte
+publicado, pero no tumba el CI del proyecto ni impide que se compilen el APK y
+la web. El job de BDD solo se pone en rojo si no llegó a probar nada: falta
+Flutter, falla `pub get` o hay Gherkin inválido.
+
+`ci/jenkins/README.md` tiene el detalle: cómo levantarlo, por qué están
+separados, cómo se convierten los resultados de `flutter test` en Cucumber JSON
+y HTML, y los fallos que fue encontrando.
 
 ### Base de datos
 
