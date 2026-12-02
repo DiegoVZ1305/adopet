@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -11,6 +13,11 @@ import 'core/theme/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // En web Flutter pinta sobre un canvas. Con la semántica activa cada campo,
+  // botón y texto también existe en el DOM: lo usan los lectores de pantalla
+  // y las pruebas de caja negra de adopet-caja-negra, que solo ven la URL.
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
 
   // Falla en debug si la URL o la clave tienen una forma que no funciona.
   SupabaseConfig.validate();
