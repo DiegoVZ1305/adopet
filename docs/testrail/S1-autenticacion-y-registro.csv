@@ -1,0 +1,29 @@
+﻿Section,ID,Title,Preconditions,Steps,Expected Result,Type,Priority,References,Automation
+Inicio de sesión,CP-001,CP-001 Iniciar sesión correctamente,Cuenta de prueba de usuarios_de_prueba.sql,"1. Abrir /login
+2. Ingresar correo y contraseña válidos
+3. Pulsar «Iniciar sesión»",Entra a /home con el menú de su rol,Functional,Critical,RF-02,Manual
+Inicio de sesión,CP-002,CP-002 Contraseña incorrecta,Cuenta existente,"1. Ingresar correo válido
+2. Ingresar contraseña errónea
+3. Pulsar «Iniciar sesión»",Mensaje «Correo o contraseña incorrectos»; no entra,Functional,High,RF-02,Manual
+Inicio de sesión,CP-003,CP-003 Formulario vacío,Pantalla /login abierta,1. Pulsar «Iniciar sesión» sin datos,Mensaje «Ingrese su correo» sin llamar al servidor,Automated,Medium,RF-02,Automatizada (BDD)
+Inicio de sesión,CP-004,CP-004 Correo sin arroba,Pantalla /login abierta,"1. Correo: pablo
+2. Contraseña: secreta123
+3. Pulsar «Iniciar sesión»",Mensaje «Correo electrónico no válido»,Automated,Medium,RF-02,Automatizada (BDD)
+Inicio de sesión,CP-005,CP-005 Contraseña corta,Pantalla /login abierta,"1. Correo válido
+2. Contraseña: 123
+3. Pulsar «Iniciar sesión»",Mensaje «Debe tener al menos 6 caracteres»,Automated,Medium,RF-02,Automatizada (BDD)
+Inicio de sesión,CP-006,CP-006 Mostrar u ocultar la contraseña,Contraseña escrita en el campo,"1. Pulsar el icono del ojo
+2. Pulsarlo otra vez",El texto pasa de oculto a visible y vuelve a ocultarse,Automated,Low,RF-02,Automatizada (BDD)
+Inicio de sesión,CP-007,CP-007 Cerrar sesión,Sesión iniciada,"1. Abrir Perfil
+2. Pulsar «Cerrar sesión»
+3. Escribir /home en la barra",Vuelve a /login; /home redirige a /login,Functional,High,RF-02,Manual
+Registro de cuenta,CP-008,CP-008 Crear cuenta,Correo real con alias +,"1. Abrir «Regístrate»
+2. Nombre, correo, contraseña y confirmación
+3. Pulsar «Crear cuenta»",Cuenta creada con rol adoptante; entra a la app,Functional,Critical,RF-01,Manual
+Registro de cuenta,CP-009,CP-009 Nombre muy corto,Pantalla de registro,"1. Nombre: Pa
+2. Resto de campos válidos
+3. Enviar",Mensaje «El nombre debe tener al menos 3 caracteres»,Automated,Medium,RF-01,Automatizada (BDD)
+Registro de cuenta,CP-010,CP-010 Contraseñas distintas,Pantalla de registro,"1. Contraseña: secreta123
+2. Confirmación: secreta124
+3. Enviar",Mensaje «Las contraseñas no coinciden»,Automated,Medium,RF-01,Automatizada (BDD)
+Registro de cuenta,CP-011,CP-011 Correo ya registrado,Cuenta existente,1. Registrar con el correo de una cuenta existente,Mensaje «Este correo ya está registrado»,Functional,High,RF-01,Manual

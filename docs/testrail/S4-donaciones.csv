@@ -1,0 +1,3 @@
+﻿Section,ID,Title,Preconditions,Steps,Expected Result,Type,Priority,References,Automation
+Donaciones,CP-024,CP-024 Registrar una donación,Pago hecho con el QR del refugio,1. Registrar un monto de 150,"Donación «Por confirmar», monto «Bs. 150.00»",Automated,High,RF-11,Automatizada (BDD)
+Donaciones,CP-025,CP-025 Confirmar o rechazar una donación,Donación declarada,1. El refugio la marca recibida o no recibida,Estado «Confirmada» o «No recibida»; los totales lo reflejan,Automated,High,"RF-11, RF-14",Automatizada (BDD)

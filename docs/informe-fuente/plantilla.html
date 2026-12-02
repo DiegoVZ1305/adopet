@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Informe final - Pruebas de AdoPet</title>
+<style>
+@page { size: A4; margin: 20mm 18mm 20mm 18mm; }
+@page :first { margin: 0; }
+* { box-sizing: border-box; }
+body { font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; color: #1d1d1f; margin: 0; }
+h1 { font-size: 19pt; color: #b4530f; margin: 0 0 10pt; padding-bottom: 5pt; border-bottom: 2px solid #f08a3c; page-break-after: avoid; }
+h2 { font-size: 13.5pt; color: #222; margin: 16pt 0 6pt; page-break-after: avoid; }
+h3 { font-size: 11.5pt; color: #444; margin: 12pt 0 4pt; page-break-after: avoid; }
+p { margin: 0 0 7pt; text-align: justify; }
+section.chapter { page-break-before: always; }
+table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 9pt; page-break-inside: auto; }
+tr { page-break-inside: avoid; }
+th { background: #fbe3cf; color: #5a2a05; text-align: left; padding: 4pt 5pt; border: 1px solid #e7c3a3; }
+td { padding: 3.5pt 5pt; border: 1px solid #ddd; vertical-align: top; }
+tbody tr:nth-child(even) td { background: #fafafa; }
+code { font-family: Consolas, monospace; font-size: 9pt; background: #f3f3f3; padding: 0 2pt; border-radius: 2px; }
+pre { font-family: Consolas, monospace; font-size: 8.3pt; line-height: 1.38; background: #1f2329; color: #d7dae0; padding: 8pt 10pt; border-radius: 4px; white-space: pre-wrap; margin: 4pt 0 10pt; page-break-inside: avoid; }
+pre .k { color: #c678dd; } pre .s { color: #98c379; } pre .c { color: #7f8896; font-style: italic; } pre .t { color: #e5c07b; } pre .f { color: #61afef; }
+figure { margin: 6pt 0 12pt; text-align: center; page-break-inside: avoid; }
+figure img { max-width: 100%; border: 1px solid #d8d8d8; border-radius: 3px; }
+figure.tall img { max-height: 200mm; }
+figure.mid img { max-height: 120mm; }
+figcaption { font-size: 8.8pt; color: #555; margin-top: 3pt; font-style: italic; }
+.note { background: #fff6ec; border-left: 3px solid #f08a3c; padding: 6pt 9pt; margin: 6pt 0 10pt; font-size: 9.5pt; }
+.kpis { display: flex; gap: 8pt; margin: 8pt 0 12pt; }
+.kpi { flex: 1; border: 1px solid #e3e3e3; border-top: 3px solid #f08a3c; padding: 6pt 8pt; border-radius: 3px; }
+.kpi b { display: block; font-size: 17pt; color: #b4530f; line-height: 1.1; }
+.kpi span { font-size: 8.5pt; color: #555; }
+.pass { color: #1a7f37; font-weight: 600; } .warn { color: #9a6700; font-weight: 600; }
+ul, ol { margin: 0 0 8pt 16pt; padding: 0; } li { margin-bottom: 2pt; }
+
+/* Carátula */
+.cover { height: 297mm; width: 210mm; position: relative; background: linear-gradient(160deg, #1f1a17 0%, #3a2416 60%, #b4530f 140%); color: #fff; padding: 28mm 24mm; }
+.cover .uni { font-size: 22pt; font-weight: 700; letter-spacing: 1pt; }
+.cover .fac { font-size: 11pt; color: #f5c9a3; margin-top: 2pt; }
+.cover .logo { margin-top: 48mm; width: 26mm; height: 26mm; border-radius: 6mm; background: #f08a3c; display: flex; align-items: center; justify-content: center; font-size: 34pt; }
+.cover .doc { margin-top: 10mm; font-size: 12pt; color: #f5c9a3; text-transform: uppercase; letter-spacing: 2pt; }
+.cover .title { font-size: 34pt; font-weight: 700; line-height: 1.1; margin-top: 4mm; }
+.cover .sub { font-size: 13pt; color: #e8ddd5; margin-top: 4mm; max-width: 150mm; }
+.cover .bar { width: 30mm; height: 3px; background: #f08a3c; margin: 10mm 0; }
+.cover .meta { position: absolute; left: 24mm; bottom: 28mm; font-size: 11.5pt; line-height: 1.8; }
+.cover .meta b { color: #f5c9a3; font-weight: 600; display: inline-block; width: 34mm; }
+.toc { list-style: none; margin: 0; padding: 0; }
+.toc li { display: flex; border-bottom: 1px dotted #bbb; padding: 3pt 0; }
+.toc li span:first-child { flex: 1; }
+.toc li.sub { padding-left: 14pt; font-size: 9.5pt; color: #444; }
+</style>
+</head>
+<body>
+
+<!-- ============================== CARÁTULA ============================== -->
+<div class="cover">
+  <div class="uni">UNIFRANZ</div>
+  <div class="fac">Universidad Privada Franz Tamayo</div>
+  <div class="logo">🐾</div>
+  <div class="doc">Informe final de pruebas</div>
+  <div class="title">AdoPet</div>
+  <div class="sub">Aplicación Flutter + Supabase para la adopción de mascotas.<br>Oráculos HTSM, Test Plan, TestRail, Jenkins y Cucumber.</div>
+  <div class="bar"></div>
+  <div class="meta">
+    <div><b>Integrante</b> Pablo Diego Vargas Zaconeta</div>
+    <div><b>Repositorio</b> github.com/DiegoVZ1305/adopet</div>
+    <div><b>Versión probada</b> AdoPet 1.0.0+1 · commit 77bbb66</div>
+    <div><b>Fecha</b> 1 de diciembre de 2026</div>
+  </div>
+</div>
+
+<!-- ============================== ÍNDICE ============================== -->
+<section class="chapter">
+<h1>Índice</h1>
+<ul class="toc">
+  <li><span>1. Descripción del proyecto</span></li>
+  <li><span>2. Oráculos de prueba – Heuristic Test Strategy Model (HTSM)</span></li>
+  <li class="sub"><span>2.1 Entorno del proyecto</span></li>
+  <li class="sub"><span>2.2 Elementos del producto (SFDIPOT)</span></li>
+  <li class="sub"><span>2.3 Criterios de calidad</span></li>
+  <li class="sub"><span>2.4 Oráculos FEW HICCUPPS aplicados a AdoPet</span></li>
+  <li class="sub"><span>2.5 Oráculos automatizados</span></li>
+  <li><span>3. Test Plan</span></li>
+  <li><span>4. TestRail: Test Suites y Test Cases</span></li>
+  <li><span>5. Jenkins y proyecto Cucumber en ejecución</span></li>
+  <li><span>6. Código relevante</span></li>
+  <li><span>7. Resultados y conclusiones</span></li>
+</ul>
+</section>
+
+<!-- ============================== 1. DESCRIPCIÓN ============================== -->
+<section class="chapter">
+<h1>1. Descripción del proyecto</h1>
+<p><b>AdoPet</b> es una aplicación multiplataforma hecha en <b>Flutter</b> (Android y web) con backend en <b>Supabase</b> (PostgreSQL con Row Level Security, Auth, Storage y Realtime). Conecta a personas que buscan adoptar con los refugios de su ciudad: el adoptante recorre el catálogo, filtra por especie, sexo y edad o describe con palabras lo que busca (la búsqueda con IA usa Google Gemini y, si no está disponible, cae a una coincidencia local), solicita la adopción, agenda visitas, conversa con el refugio en tiempo real y registra donaciones hechas con el QR bancario del refugio.</p>
+<p>Hay tres roles con rango creciente: <b>adoptante</b>, <b>refugio</b> (publica mascotas, resuelve solicitudes, confirma donaciones) y <b>administración</b> (asigna roles y aprueba refugios). El objetivo de este informe es mostrar cómo se planificó y ejecutó la verificación de la versión 1.0.0: los oráculos con los que se decide si un resultado es correcto, el plan de pruebas, la gestión de casos en TestRail y la automatización con Cucumber (Gherkin) en Jenkins.</p>
+
+<div class="kpis">
+  <div class="kpi"><b>124</b><span>pruebas unitarias y de widget</span></div>
+  <div class="kpi"><b>34</b><span>escenarios BDD (7 features, 153 pasos)</span></div>
+  <div class="kpi"><b>30</b><span>casos de prueba en TestRail (6 suites)</span></div>
+  <div class="kpi"><b>2</b><span>jobs de Jenkins (CI y BDD)</span></div>
+</div>
+
+<h3>Tecnologías</h3>
+<table>
+<thead><tr><th>Capa</th><th>Tecnología</th></tr></thead>
+<tbody>
+<tr><td>Aplicación</td><td>Flutter (Dart ≥ 3.9), Riverpod, go_router, flutter_map, qr_flutter, pdf</td></tr>
+<tr><td>Backend</td><td>Supabase: PostgreSQL + RLS, Auth, Storage, Realtime, funciones RPC</td></tr>
+<tr><td>Servicios externos</td><td>Google Gemini (búsqueda por descripción), OpenRouteService (rutas), OpenStreetMap</td></tr>
+<tr><td>Pruebas</td><td>flutter_test, bdd_widget_test (Gherkin en español), build_runner</td></tr>
+<tr><td>CI y gestión</td><td>Jenkins 2.580.2 (local, Windows), plugins cucumber-reports y htmlpublisher; TestRail</td></tr>
+</tbody>
+</table>
+
+<figure class="mid"><img src="shots/arquitectura.png"><figcaption>Figura 1. Diagrama de componentes: tres capas internas y los servicios externos de los que depende.</figcaption></figure>
+<figure class="mid"><img src="shots/app-login.jpg"><figcaption>Figura 2. Pantalla de inicio de sesión de AdoPet (build web compilado por Jenkins, tema oscuro).</figcaption></figure>
+</section>
+
+<!-- ============================== 2. ORÁCULOS HTSM ============================== -->
+<section class="chapter">
+<h1>2. Oráculos de prueba – Heuristic Test Strategy Model</h1>
+<p>Un <b>oráculo</b> es el mecanismo con el que se reconoce un problema: la fuente de verdad que dice si el comportamiento observado es correcto. El <b>Heuristic Test Strategy Model (HTSM)</b> de James Bach organiza la estrategia en cuatro áreas: <i>entorno del proyecto</i>, <i>elementos del producto</i> (SFDIPOT), <i>criterios de calidad</i> y <i>técnicas de prueba</i>; y propone la familia de heurísticas de consistencia <b>FEW HICCUPPS</b> como oráculos. A continuación se aplica el modelo a AdoPet.</p>
+
+<h2>2.1 Entorno del proyecto</h2>
+<table>
+<thead><tr><th style="width:24%">Factor</th><th>Situación en AdoPet</th></tr></thead>
+<tbody>
+<tr><td>Cliente / usuarios</td><td>Adoptantes, refugios y administradores; en español y montos en bolivianos.</td></tr>
+<tr><td>Información disponible</td><td>README del repositorio, migraciones SQL comentadas, plan de pruebas, diagramas UML del primer entregable.</td></tr>
+<tr><td>Equipo y tiempo</td><td>Un integrante; cronograma del 23/11 al 14/12/2026 (Figura 4).</td></tr>
+<tr><td>Equipamiento y herramientas</td><td>Windows 11, Flutter SDK, Android SDK, Jenkins local como servicio, TestRail, proyecto Supabase con datos de <code>supabase/seed</code>.</td></tr>
+<tr><td>Restricciones</td><td>Jenkins corre como <code>LocalSystem</code> sin escritorio ni dispositivo: las pruebas BDD tienen que correr como widget tests (sin emulador).</td></tr>
+<tr><td>Entregables</td><td>Plan de pruebas, casos en TestRail, reportes Cucumber/JUnit en Jenkins, APK y build web, este informe.</td></tr>
+</tbody>
+</table>
+
+<h2>2.2 Elementos del producto (SFDIPOT)</h2>
+<table>
+<thead><tr><th style="width:15%">Elemento</th><th>Qué se mira en AdoPet</th><th style="width:26%">Cubierto por</th></tr></thead>
+<tbody>
+<tr><td><b>S</b>tructure</td><td>Capas <code>presentation / core / data</code>; 10 modelos inmutables, 11 servicios; esquemas <code>catalog</code> y <code>public</code> con 9 tablas.</td><td><code>flutter analyze</code>, <code>models_test</code>, diagramas UML</td></tr>
+<tr><td><b>F</b>unction</td><td>Registro e inicio de sesión, catálogo y filtro, búsqueda con IA, adopciones, visitas, chat, donaciones, gestión del refugio, panel de admin.</td><td>CP-001…CP-030, 34 escenarios BDD</td></tr>
+<tr><td><b>D</b>ata</td><td>Tramos de edad 0–12 / 13–36 / 37+ meses, montos en Bs., estados <code>pending/approved/rejected</code>, <code>declared/confirmed/rejected</code>, roles con rango.</td><td>Valores límite, tablas de decisión (BDD)</td></tr>
+<tr><td><b>I</b>nterfaces</td><td>UI responsive (cortes 720 / 1100 px), API de Supabase (PostgREST, RPC), Gemini por HTTP, QR público <code>/p/:petId</code>.</td><td><code>widgets_layout_test</code>, CP-013, CP-016</td></tr>
+<tr><td><b>P</b>latform</td><td>Android (APK) y web (Chrome, Edge); Supabase gestionado.</td><td>Etapas «APK Android» y «Web» de Jenkins</td></tr>
+<tr><td><b>O</b>perations</td><td>Adoptante que busca desde el celular; refugio que administra desde el computador; admin que asigna roles.</td><td>Casos manuales por rol, CP-029</td></tr>
+<tr><td><b>T</b>ime</td><td>Visitas solo a futuro; chat y cambios de estado en tiempo real; dos aprobaciones simultáneas.</td><td><code>validarFecha</code> (unitaria), CP-019, CP-023</td></tr>
+</tbody>
+</table>
+
+<h2>2.3 Criterios de calidad</h2>
+<table>
+<thead><tr><th style="width:18%">Criterio</th><th>Riesgo que se persigue</th><th style="width:30%">Oráculo / evidencia</th></tr></thead>
+<tbody>
+<tr><td>Capacidad</td><td>Que un flujo principal no se pueda completar (registrarse, adoptar, donar).</td><td>Casos funcionales y escenarios BDD</td></tr>
+<tr><td>Fiabilidad</td><td>Que la búsqueda deje de responder si Gemini falla o falta la clave.</td><td>Escenarios «Búsqueda sin IA» (respaldo local + aviso)</td></tr>
+<tr><td>Usabilidad</td><td>Mensajes de error crípticos; contraste ilegible en modo oscuro.</td><td>Mensajes en español (auth_errors), contraste ≥ 4.5:1 en <code>dark_mode_test</code></td></tr>
+<tr><td>Seguridad</td><td>Que un adoptante entre a rutas de refugio o se suba el rol con un <code>UPDATE</code>.</td><td>Permisos por rol (BDD), trigger <code>guard_profile_role</code> (CP-030)</td></tr>
+<tr><td>Integridad</td><td>Solicitudes pendientes o chats duplicados.</td><td>Índices únicos; CP-019, CP-023</td></tr>
+<tr><td>Rendimiento</td><td>Consultas sin techo que lleguen al límite de Supabase.</td><td><code>QueryLimits</code> (unitaria)</td></tr>
+<tr><td>Compatibilidad / portabilidad</td><td>Que un cambio rompa Android o web.</td><td>Build de APK y web en cada ejecución de Jenkins</td></tr>
+<tr><td>Mantenibilidad</td><td>Avisos acumulados, código acoplado a Supabase global.</td><td><code>flutter analyze</code> estricto (0 avisos), servicios con cliente inyectable</td></tr>
+</tbody>
+</table>
+
+<h2>2.4 Oráculos FEW HICCUPPS aplicados a AdoPet</h2>
+<p>Cada heurística es una forma de decidir que algo está mal porque es <i>inconsistente</i> con una fuente de referencia. La tabla indica la referencia concreta usada en AdoPet y un ejemplo de problema que permite detectar.</p>
+<table>
+<thead><tr><th style="width:16%">Oráculo</th><th style="width:30%">Referencia en AdoPet</th><th>Ejemplo concreto</th><th style="width:13%">Cómo</th></tr></thead>
+<tbody>
+<tr><td><b>F</b>amiliarity<br><small>problemas conocidos</small></td><td>Fallos ya vistos en el proyecto y en Supabase</td><td>Login con 400 <code>email_not_confirmed</code> cuando «Confirm email» queda encendido; se revisa en cada ambiente nuevo.</td><td>Manual</td></tr>
+<tr><td><b>E</b>xplainability</td><td>El comportamiento debe poder explicarse</td><td>Si la búsqueda devuelve un gato al pedir «un perro», no hay explicación válida → defecto.</td><td>BDD</td></tr>
+<tr><td><b>W</b>orld</td><td>Cómo funciona el mundo real</td><td>Una visita no puede agendarse en el pasado; una mascota adoptada no puede seguir en el catálogo.</td><td>Unitaria / CP-020</td></tr>
+<tr><td><b>H</b>istory</td><td>Versiones anteriores del producto</td><td>Regresión: los 158 resultados del build anterior deben seguir en verde; Jenkins guarda la tendencia.</td><td>Jenkins</td></tr>
+<tr><td><b>I</b>mage</td><td>Imagen que quiere dar el producto</td><td>Ninguna pantalla puede romper el modo oscuro con colores fijos (lo verifica <code>dark_mode_test</code>).</td><td>Widget</td></tr>
+<tr><td><b>C</b>omparable products</td><td>Apps de adopción y de mensajería</td><td>El chat debe actualizarse sin recargar, como cualquier mensajería.</td><td>CP-023</td></tr>
+<tr><td><b>C</b>laims</td><td>README, plan de pruebas, requisitos RF/RNF</td><td>El plan dice que un formulario vacío muestra «Ingrese su correo» sin llamar al servidor (Figura 3).</td><td>BDD</td></tr>
+<tr><td><b>U</b>ser expectations</td><td>Lo que espera un adoptante o un refugio</td><td>La donación declarada no debe mostrarse como «Confirmada» hasta que el refugio vea el dinero.</td><td>BDD</td></tr>
+<tr><td><b>P</b>roduct</td><td>Consistencia interna</td><td>La insignia de filtros debe coincidir con los criterios activos; las etiquetas de estado iguales en todas las pantallas.</td><td>BDD</td></tr>
+<tr><td><b>P</b>urpose</td><td>Para qué existe la función</td><td>La ficha pública por QR existe para que cualquiera la vea: no debe pedir sesión.</td><td>CP-013</td></tr>
+<tr><td><b>S</b>tatutes &amp; standards</td><td>WCAG 2.1 AA, buenas prácticas de seguridad</td><td>Contraste ≥ 4.5:1 en ambas paletas; ninguna clave secreta (<code>sb_secret_</code>) en la app.</td><td>Widget / unitaria</td></tr>
+</tbody>
+</table>
+
+<figure><img src="shots/app-login-error.jpg" style="max-height:88mm"><figcaption>Figura 3. Oráculo de <i>Claims</i> en acción: con el formulario vacío la app muestra «Ingrese su correo», tal como lo especifican el plan (CP-003) y el escenario BDD.</figcaption></figure>
+
+<h2>2.5 Oráculos automatizados</h2>
+<p>En las pruebas automatizadas el oráculo es explícito: cada paso <code>Entonces</code> de Gherkin termina en un <code>expect</code> que compara el resultado con el valor que la referencia declara correcto. Así, el escenario <i>Una donación recién registrada queda por confirmar</i> codifica el oráculo de <i>User expectations</i>:</p>
+<pre><span class="c">// test/bdd_steps/la_donacion_se_muestra_como.dart  (oráculo de expectativa del usuario)</span>
+<span class="k">Future</span>&lt;<span class="k">void</span>&gt; <span class="f">laDonacionSeMuestraComo</span>(WidgetTester tester, <span class="k">String</span> etiqueta) <span class="k">async</span> {
+  <span class="f">expect</span>(Mundo.donacion.statusLabel, etiqueta);   <span class="c">// 'Por confirmar' / 'Confirmada' / 'No recibida'</span>
+}
+
+<span class="c">// test/dark_mode_test.dart  (oráculo de estándares: WCAG AA, en ambos temas)</span>
+<span class="f">expect</span>(_contraste(p.textMain, p.bg), <span class="f">greaterThanOrEqualTo</span>(<span class="t">4.5</span>));
+<span class="f">expect</span>(_contraste(p.textMain, p.surface), <span class="f">greaterThanOrEqualTo</span>(<span class="t">4.5</span>));</pre>
+</section>
+
+<!-- ============================== 3. TEST PLAN ============================== -->
+<section class="chapter">
+<h1>3. Test Plan</h1>
+<p>El plan sigue la estructura de IEEE 829 / ISO/IEC/IEEE 29119-3, reducida a lo que el proyecto necesita. El documento completo se entregó en el primer avance (<i>Plan de pruebas AdoPet.docx</i>); aquí se resumen sus decisiones.</p>
+
+<h2>3.1 Identificación</h2>
+<table>
+<tbody>
+<tr><th style="width:28%">Identificador</th><td>TP-ADOPET-01</td></tr>
+<tr><th>Sistema bajo prueba</th><td>AdoPet 1.0.0+1, app Flutter (Android y web) con backend Supabase</td></tr>
+<tr><th>Versión</th><td>Rama <code>main</code> de github.com/DiegoVZ1305/adopet (commit 77bbb66)</td></tr>
+<tr><th>Objetivo</th><td>Detectar defectos antes de la entrega combinando pruebas automatizadas en cada build con una ronda manual contra la instancia real de Supabase.</td></tr>
+</tbody>
+</table>
+
+<h2>3.2 Alcance</h2>
+<table>
+<thead><tr><th style="width:26%">Módulo</th><th style="width:18%">Rol</th><th>Qué se prueba</th></tr></thead>
+<tbody>
+<tr><td>Registro e inicio de sesión</td><td>Todos</td><td>Formularios, validaciones, mensajes de error de Supabase, cierre de sesión</td></tr>
+<tr><td>Catálogo de mascotas</td><td>Adoptante</td><td>Listado, detalle, galería, ficha pública por QR</td></tr>
+<tr><td>Búsqueda y filtrado</td><td>Adoptante</td><td>Especie, sexo y tramo de edad; búsqueda por descripción con y sin IA</td></tr>
+<tr><td>Refugios y mapa</td><td>Adoptante</td><td>Listado y detalle, ubicación en el mapa, cálculo de rutas</td></tr>
+<tr><td>Solicitudes de adopción</td><td>Adoptante, refugio</td><td>Crear, una sola pendiente por mascota, aprobar o rechazar</td></tr>
+<tr><td>Visitas y chat</td><td>Adoptante, refugio</td><td>Agendar y cambiar estado; mensajes en tiempo real</td></tr>
+<tr><td>Donaciones</td><td>Adoptante, refugio</td><td>QR del refugio, declarar el monto, confirmar o marcar no recibida</td></tr>
+<tr><td>Gestión de mascotas</td><td>Refugio</td><td>Alta, edición, fotos y baja; ajustes del refugio</td></tr>
+<tr><td>Administración</td><td>Admin</td><td>Cambio de roles con <code>set_user_role()</code>, aprobación de refugios</td></tr>
+</tbody>
+</table>
+<p><b>Fuera de alcance:</b> licenciamiento, internacionalización (solo español), zona horaria, rendimiento/estrés/longevidad, compatibilidad hacia atrás (primera versión), transferencias bancarias reales, calidad de las recomendaciones de Gemini, recuperación de contraseña (no existe), iOS/macOS/Linux y publicación en tiendas.</p>
+
+<h2>3.3 Estrategia y niveles de prueba</h2>
+<table>
+<thead><tr><th style="width:18%">Nivel</th><th style="width:22%">Herramienta</th><th>Qué cubre</th></tr></thead>
+<tbody>
+<tr><td>Estático</td><td>flutter analyze, dart format</td><td>Errores de tipo, lints y estilo; 0 avisos permitidos</td></tr>
+<tr><td>Unitario</td><td>flutter_test</td><td>Modelos, validadores, traducción de errores de Auth, rutas de Storage, límites de consulta, prompt y respuesta de Gemini con cliente HTTP simulado</td></tr>
+<tr><td>Widget</td><td>flutter_test (testWidgets)</td><td>Formularios, tarjetas, diseño responsive, modo oscuro y contraste AA</td></tr>
+<tr><td>Aceptación (BDD)</td><td>Gherkin + bdd_widget_test</td><td>7 features y 34 escenarios desde el punto de vista del usuario</td></tr>
+<tr><td>Sistema (manual)</td><td>App contra Supabase, TestRail</td><td>Flujos completos por rol, RLS, Realtime, RPC, Storage, mapa y PDF</td></tr>
+<tr><td>Regresión continua</td><td>Jenkins</td><td>Repite todo lo automatizado y compila APK y web en cada commit</td></tr>
+</tbody>
+</table>
+<p><b>Técnicas de diseño:</b> partición de equivalencia y valores límite (correo sin arroba, contraseña &lt; 6, nombre &lt; 3, tramos 12/13 y 36/37 meses); tablas de decisión (permisos por rol); transición de estados (solicitudes, visitas y donaciones); pruebas exploratorias guiadas por HTSM con cuentas de cada rol.</p>
+
+<h2>3.4 Ambientes</h2>
+<table>
+<thead><tr><th style="width:22%">Ambiente</th><th>Detalle</th></tr></thead>
+<tbody>
+<tr><td>Local de desarrollo</td><td>Windows 11, Flutter (Dart ≥ 3.9), <code>flutter test</code> y <code>tool/bdd.ps1</code></td></tr>
+<tr><td>Integración continua</td><td>Jenkins local en Windows; revisa <code>main</code> cada 15 minutos</td></tr>
+<tr><td>Supabase</td><td>PostgreSQL con RLS, Auth, Storage y Realtime; migraciones y datos de <code>supabase/seed</code> (3 cuentas, 30 mascotas)</td></tr>
+<tr><td>Clientes</td><td>Build web en Chrome y Edge; APK de depuración en un celular Android</td></tr>
+</tbody>
+</table>
+
+<h2>3.5 Cronograma</h2>
+<figure><img src="shots/cronograma-gantt.png"><figcaption>Figura 4. Cronograma de pruebas (23/11 al 14/12/2026).</figcaption></figure>
+
+<h2>3.6 Criterios</h2>
+<table>
+<tbody>
+<tr><th style="width:24%">Entrada a QA</th><td>El build compila y Jenkins está en verde; migraciones aplicadas; en Supabase Auth «Enable email provider» ON y «Confirm email» OFF.</td></tr>
+<tr><th>Definición de terminado</th><td>100 % de las pruebas automáticas en verde en Jenkins (124 + 34); ≥ 95 % de los 30 casos aprobados; ningún defecto de severidad 1 abierto; <code>flutter analyze</code> sin errores.</td></tr>
+<tr><th>Suspensión</th><td>Jenkins falla en varias corridas seguidas; Supabase no disponible; un defecto impide iniciar sesión.</td></tr>
+<tr><th>Severidades</th><td>S1: impide registrarse o entrar, pierde datos o rompe permisos. S2: función principal sin alternativa. S3: falla con alternativa.</td></tr>
+</tbody>
+</table>
+
+<h2>3.7 Riesgos</h2>
+<table>
+<thead><tr><th style="width:32%">Riesgo</th><th style="width:26%">Impacto</th><th>Mitigación</th></tr></thead>
+<tbody>
+<tr><td>Falta aplicar la migración de integridad de adopciones</td><td>Aprobar una adopción falla</td><td>Criterio de entrada y mensaje explícito en <code>AdoptionService.approve</code></td></tr>
+<tr><td>Gemini retira modelos o cambia la API</td><td>La búsqueda con IA deja de responder</td><td>Respaldo local automático y modelo configurable</td></tr>
+<tr><td>RLS, RPC y Realtime sin pruebas automatizadas</td><td>Una regresión de seguridad pasa el CI</td><td>Casos manuales CP-019, CP-023, CP-029, CP-030</td></tr>
+<tr><td>La clave de Gemini viaja en el binario</td><td>Exposición de la clave</td><td>Mover la llamada a una Edge Function antes de publicar</td></tr>
+</tbody>
+</table>
+</section>
+
+<!-- ============================== 4. TESTRAIL ============================== -->
+<section class="chapter">
+<h1>4. TestRail: Test Suites y Test Cases</h1>
+<!--TESTRAIL-->
+</section>
+
+<!-- ============================== 5. JENKINS ============================== -->
+<section class="chapter">
+<h1>5. Jenkins y proyecto Cucumber en ejecución</h1>
+<!--JENKINS-->
+</section>
+
+<!-- ============================== 6. CÓDIGO ============================== -->
+<section class="chapter">
+<h1>6. Código relevante</h1>
+
+<h2>6.1 Feature en Gherkin (español)</h2>
+<p>Los requisitos se escriben en Gherkin con <code># language: es</code>. Un <code>Esquema del escenario</code> con <code>Ejemplos</code> implementa la tabla de decisión de permisos por rol.</p>
+<pre><span class="c"># test/bdd/permisos_por_rol.feature</span>
+<span class="c"># language: es</span>
+<span class="t">@bdd</span>
+<span class="k">Característica:</span> Permisos por rol
+
+  <span class="k">Esquema del escenario:</span> Cada rol tiene los permisos de su rango
+    <span class="k">Dado</span> un perfil con el rol &lt;rol&gt;
+    <span class="k">Entonces</span> que el perfil gestione mascotas es &lt;gestiona&gt;
+    <span class="k">Y</span> que el perfil sea administración es &lt;admin&gt;
+    <span class="k">Y</span> que el perfil sea refugio es &lt;refugio&gt;
+    <span class="k">Y</span> que el perfil sea adoptante es &lt;adoptante&gt;
+
+    <span class="k">Ejemplos:</span>
+      | rol          | gestiona | admin | refugio | adoptante |
+      | <span class="s">'adoptante'</span>  | false    | false | false   | true      |
+      | <span class="s">'refugio'</span>    | true     | false | true    | false     |
+      | <span class="s">'admin'</span>      | true     | true  | false   | false     |
+
+  <span class="k">Escenario:</span> Un rol que llega vacío desde la base se trata como adoptante
+    <span class="k">Dado</span> un perfil sin rol declarado
+    <span class="k">Entonces</span> que el perfil sea adoptante es <span class="t">{true}</span>
+    <span class="k">Y</span> que el perfil gestione mascotas es <span class="t">{false}</span></pre>
+
+<pre><span class="c"># test/bdd/inicio_de_sesion.feature (extracto)</span>
+  <span class="k">Antecedentes:</span>
+    <span class="k">Dado</span> que abro la pantalla de inicio de sesión
+
+  <span class="k">Escenario:</span> Un correo sin arroba no sale de la pantalla
+    <span class="k">Cuando</span> escribo <span class="t">{'pablo'}</span> en el campo <span class="t">{'Correo electrónico'}</span>
+    <span class="k">Y</span> escribo <span class="t">{'secreta123'}</span> en el campo <span class="t">{'Contraseña'}</span>
+    <span class="k">Y</span> pulso el botón <span class="t">{'Iniciar sesión'}</span>
+    <span class="k">Entonces</span> veo el texto <span class="t">{'Correo electrónico no válido'}</span></pre>
+
+<h2>6.2 Definiciones de pasos (step definitions)</h2>
+<p><code>build_runner</code> genera un <code>testWidgets</code> por escenario y un archivo por paso en <code>test/bdd_steps/</code>. Cada paso es una función que recibe el <code>WidgetTester</code> y los parámetros entre llaves.</p>
+<pre><span class="c">// test/bdd_steps/el_refugio_pasa_la_donacion_a.dart</span>
+<span class="c">/// Usage: el refugio pasa la donación a {'confirmed'}</span>
+<span class="k">Future</span>&lt;<span class="k">void</span>&gt; <span class="f">elRefugioPasaLaDonacionA</span>(WidgetTester tester, <span class="k">String</span> estado) <span class="k">async</span> {
+  Mundo.donacion = <span class="f">conEstado</span>(Mundo.donacion, estado);
+}
+
+<span class="c">// test/bdd_steps/la_donacion_esta_confirmada.dart</span>
+<span class="c">/// Usage: la donación está confirmada</span>
+<span class="k">Future</span>&lt;<span class="k">void</span>&gt; <span class="f">laDonacionEstaConfirmada</span>(WidgetTester tester) <span class="k">async</span> {
+  <span class="f">expect</span>(Mundo.donacion.isConfirmed, <span class="f">isTrue</span>);
+}</pre>
+
+<h2>6.3 Código bajo prueba: validadores</h2>
+<pre><span class="c">// lib/core/utils/validators.dart (extracto)</span>
+<span class="k">class</span> <span class="t">Validators</span> {
+  <span class="k">static final</span> RegExp _emailPattern = RegExp(<span class="s">r'^[^@\s]+@[^@\s]+\.[^@\s]+$'</span>);
+  <span class="k">static const int</span> minPasswordLength = <span class="t">6</span>;
+
+  <span class="k">static</span> <span class="k">String</span>? <span class="f">validateEmail</span>(<span class="k">String</span>? value) {
+    <span class="k">final</span> email = value?.trim() ?? <span class="s">''</span>;
+    <span class="k">if</span> (email.isEmpty) <span class="k">return</span> <span class="s">'Ingrese su correo'</span>;
+    <span class="k">if</span> (!_emailPattern.hasMatch(email)) <span class="k">return</span> <span class="s">'Correo electrónico no válido'</span>;
+    <span class="k">return null</span>;
+  }
+}</pre>
+
+<h2>6.4 Pipeline de Jenkins para Cucumber (<code>ci/jenkins/Jenkinsfile.bdd</code>)</h2>
+<pre><span class="k">pipeline</span> {
+    <span class="k">agent</span> any
+    <span class="k">parameters</span> { booleanParam(name: <span class="s">'REGENERAR'</span>, defaultValue: <span class="t">true</span>) }
+    <span class="k">stages</span> {
+        <span class="f">stage</span>(<span class="s">'Dependencias'</span>)       { <span class="k">steps</span> { bat <span class="s">'flutter pub get'</span> } }
+        <span class="f">stage</span>(<span class="s">'Generar escenarios'</span>) { <span class="k">steps</span> { bat <span class="s">'dart run build_runner build'</span> } }
+        <span class="f">stage</span>(<span class="s">'Ejecutar escenarios'</span>) {
+            <span class="k">steps</span> { <span class="k">script</span> {
+                env.BDD_STATUS = bat(returnStatus: <span class="t">true</span>, script:
+                  <span class="s">'flutter test --tags bdd --file-reporter json:build/reports/bdd-report.json'</span>).toString()
+            } }
+        }
+        <span class="f">stage</span>(<span class="s">'Reportes'</span>) {
+            <span class="k">steps</span> {
+                bat <span class="s">'dart run tool/cucumber_report.dart build/reports/bdd-report.json test/bdd build/reports/cucumber.json'</span>
+                bat <span class="s">'dart run tool/cucumber_html.dart build/reports/cucumber.json build/reports/cucumber-html'</span>
+                <span class="k">script</span> { <span class="k">if</span> (env.BDD_STATUS != <span class="s">'0'</span>) unstable(<span class="s">'Hay escenarios BDD en rojo'</span>) }
+            }
+        }
+    }
+    <span class="k">post</span> { <span class="k">always</span> {
+        junit testResults: <span class="s">'build/reports/junit-bdd.xml'</span>
+        cucumber fileIncludePattern: <span class="s">'**/cucumber.json'</span>, jsonReportDirectory: <span class="s">'build/reports'</span>
+        publishHTML target: [reportName: <span class="s">'Reporte BDD (Cucumber)'</span>, reportDir: <span class="s">'build/reports/cucumber-html'</span>, reportFiles: <span class="s">'index.html'</span>]
+    } }
+}</pre>
+<p>El job del proyecto (<code>Jenkinsfile</code>) dispara este al terminar con <code>build job: 'Adopet-BDD', wait: false</code>. Un escenario en rojo deja el BDD en amarillo (<code>UNSTABLE</code>) con su reporte, sin bloquear la compilación del APK ni de la web.</p>
+
+<h2>6.5 Conversión a Cucumber JSON (<code>tool/cucumber_report.dart</code>)</h2>
+<p><code>flutter test</code> no produce el formato de Cucumber, así que este script cruza los <code>.feature</code> (estructura, etiquetas y pasos) con el JSON de resultados de <code>flutter test</code> y genera el <code>cucumber.json</code> que lee el plugin <i>cucumber-reports</i>. El paso que falla se deduce buscando en la traza el primer archivo de <code>bdd_steps/</code>:</p>
+<pre><span class="c">// Cada paso apunta a su definición, como en un runner de Cucumber real.</span>
+<span class="s">'match'</span>: {<span class="s">'location'</span>: <span class="s">'test/bdd_steps/</span>${paso.archivoDePasos}<span class="s">'</span>},
+...
+<span class="c">// Atribución del fallo: el primer paso cuya definición aparece en la traza.</span>
+<span class="k">if</span> (plana.contains(<span class="s">'bdd_steps/</span>${paso.archivoDePasos}<span class="s">'</span>)) <span class="k">return</span> i;</pre>
+</section>
+
+<!-- ============================== 7. CONCLUSIONES ============================== -->
+<section class="chapter">
+<h1>7. Resultados y conclusiones</h1>
+<!--RESULTADOS-->
+</section>
+
+</body>
+</html>

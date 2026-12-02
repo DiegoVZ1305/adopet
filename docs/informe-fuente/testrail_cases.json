@@ -1,0 +1,64 @@
+{
+  "suites": [
+    {"name": "S1 - Autenticación y registro", "description": "Inicio y cierre de sesión, registro de cuenta y validaciones de formulario (RF-01, RF-02).", "sections": [
+      {"name": "Inicio de sesión", "cases": [
+        ["CP-001", "Iniciar sesión correctamente", "Cuenta de prueba de usuarios_de_prueba.sql", "1. Abrir /login\n2. Ingresar correo y contraseña válidos\n3. Pulsar «Iniciar sesión»", "Entra a /home con el menú de su rol", "Manual", "RF-02", 4],
+        ["CP-002", "Contraseña incorrecta", "Cuenta existente", "1. Ingresar correo válido\n2. Ingresar contraseña errónea\n3. Pulsar «Iniciar sesión»", "Mensaje «Correo o contraseña incorrectos»; no entra", "Manual", "RF-02", 3],
+        ["CP-003", "Formulario vacío", "Pantalla /login abierta", "1. Pulsar «Iniciar sesión» sin datos", "Mensaje «Ingrese su correo» sin llamar al servidor", "Automatizada (BDD)", "RF-02", 2],
+        ["CP-004", "Correo sin arroba", "Pantalla /login abierta", "1. Correo: pablo\n2. Contraseña: secreta123\n3. Pulsar «Iniciar sesión»", "Mensaje «Correo electrónico no válido»", "Automatizada (BDD)", "RF-02", 2],
+        ["CP-005", "Contraseña corta", "Pantalla /login abierta", "1. Correo válido\n2. Contraseña: 123\n3. Pulsar «Iniciar sesión»", "Mensaje «Debe tener al menos 6 caracteres»", "Automatizada (BDD)", "RF-02", 2],
+        ["CP-006", "Mostrar u ocultar la contraseña", "Contraseña escrita en el campo", "1. Pulsar el icono del ojo\n2. Pulsarlo otra vez", "El texto pasa de oculto a visible y vuelve a ocultarse", "Automatizada (BDD)", "RF-02", 1],
+        ["CP-007", "Cerrar sesión", "Sesión iniciada", "1. Abrir Perfil\n2. Pulsar «Cerrar sesión»\n3. Escribir /home en la barra", "Vuelve a /login; /home redirige a /login", "Manual", "RF-02", 3]
+      ]},
+      {"name": "Registro de cuenta", "cases": [
+        ["CP-008", "Crear cuenta", "Correo real con alias +", "1. Abrir «Regístrate»\n2. Nombre, correo, contraseña y confirmación\n3. Pulsar «Crear cuenta»", "Cuenta creada con rol adoptante; entra a la app", "Manual", "RF-01", 4],
+        ["CP-009", "Nombre muy corto", "Pantalla de registro", "1. Nombre: Pa\n2. Resto de campos válidos\n3. Enviar", "Mensaje «El nombre debe tener al menos 3 caracteres»", "Automatizada (BDD)", "RF-01", 2],
+        ["CP-010", "Contraseñas distintas", "Pantalla de registro", "1. Contraseña: secreta123\n2. Confirmación: secreta124\n3. Enviar", "Mensaje «Las contraseñas no coinciden»", "Automatizada (BDD)", "RF-01", 2],
+        ["CP-011", "Correo ya registrado", "Cuenta existente", "1. Registrar con el correo de una cuenta existente", "Mensaje «Este correo ya está registrado»", "Manual", "RF-01", 3]
+      ]}
+    ]},
+    {"name": "S2 - Catálogo y búsqueda", "description": "Catálogo, ficha pública por QR, filtro y búsqueda por descripción con y sin IA (RF-04, RF-05, RF-13).", "sections": [
+      {"name": "Catálogo", "cases": [
+        ["CP-012", "Ver mascotas disponibles", "30 mascotas de mascotas_de_prueba.sql (3 adoptadas)", "1. Iniciar sesión como adoptante\n2. Abrir «Mascotas»", "Se listan las 27 disponibles; las 3 adoptadas no aparecen", "Manual", "RF-04", 3],
+        ["CP-013", "Ficha pública por QR", "Sin sesión", "1. Escanear el QR de una mascota o abrir /p/<id>", "Muestra la mascota sin pedir inicio de sesión", "Manual", "RF-13", 3]
+      ]},
+      {"name": "Búsqueda y filtrado", "cases": [
+        ["CP-014", "Filtrar por especie, sexo y edad", "Catálogo cargado", "1. Elegir Perro\n2. Elegir Hembra\n3. Elegir tramo Joven", "Solo perras de 13 a 36 meses; insignia con 3 filtros", "Automatizada (BDD)", "RF-04", 3],
+        ["CP-015", "Quitar un filtro", "Filtro con especie y sexo", "1. Quitar la especie", "Se conserva el sexo; insignia con 1 filtro", "Automatizada (BDD)", "RF-04", 2],
+        ["CP-016", "Buscar por descripción con IA", "GEMINI_API_KEY configurada", "1. Abrir búsqueda con IA\n2. Escribir «Un perro tranquilo para departamento»", "Lista ordenada por afinidad con la explicación de cada mascota", "Manual", "RF-05", 3],
+        ["CP-017", "Buscar sin IA", "Sin GEMINI_API_KEY", "1. Escribir la misma frase", "Coincidencia local, aviso de que no se usó IA, no aparecen gatos", "Automatizada (BDD)", "RF-05, RNF-03", 3]
+      ]}
+    ]},
+    {"name": "S3 - Adopciones, visitas y chat", "description": "Ciclo de la solicitud de adopción, visitas y chat en tiempo real (RF-07 a RF-10).", "sections": [
+      {"name": "Solicitudes de adopción", "cases": [
+        ["CP-018", "Solicitar adopción", "Adoptante con sesión", "1. Abrir una mascota disponible\n2. Pulsar «Solicitar adopción»", "Solicitud guardada como «Pendiente» y visible para el refugio", "Parcial", "RF-07", 4],
+        ["CP-019", "Solicitud duplicada", "Ya hay una solicitud pendiente", "1. Solicitar otra vez la misma mascota", "Mensaje «Ya tienes una solicitud pendiente para esta mascota.»", "Manual", "RF-07, RNF-02", 4],
+        ["CP-020", "Aprobar solicitud", "Solicitud pendiente", "1. Como refugio abrir Solicitudes\n2. Aprobar", "Pasa a «Aprobada»; la mascota queda adoptada y sale del catálogo", "Parcial", "RF-08", 4],
+        ["CP-021", "Rechazar solicitud", "Solicitud pendiente", "1. Como refugio rechazar la solicitud", "Pasa a «Rechazada» y el adoptante lo ve en «Mis adopciones»", "Parcial", "RF-08", 3]
+      ]},
+      {"name": "Visitas y chat", "cases": [
+        ["CP-022", "Agendar una visita", "Adoptante con sesión", "1. Elegir fecha y hora futuras\n2. Confirmar", "Visita «Pendiente»; el refugio puede confirmarla o rechazarla", "Parcial", "RF-09", 3],
+        ["CP-023", "Conversar con un refugio", "Adoptante y refugio con sesión", "1. Enviar un mensaje desde el adoptante", "El refugio lo recibe al instante; un solo chat por pareja", "Manual", "RF-10, RNF-02", 3]
+      ]}
+    ]},
+    {"name": "S4 - Donaciones", "description": "Registro de donaciones por QR bancario y su confirmación por el refugio (RF-11, RF-14).", "sections": [
+      {"name": "Donaciones", "cases": [
+        ["CP-024", "Registrar una donación", "Pago hecho con el QR del refugio", "1. Registrar un monto de 150", "Donación «Por confirmar», monto «Bs. 150.00»", "Automatizada (BDD)", "RF-11", 3],
+        ["CP-025", "Confirmar o rechazar una donación", "Donación declarada", "1. El refugio la marca recibida o no recibida", "Estado «Confirmada» o «No recibida»; los totales lo reflejan", "Automatizada (BDD)", "RF-11, RF-14", 3]
+      ]}
+    ]},
+    {"name": "S5 - Gestión del refugio", "description": "Alta, edición y fotos de mascotas desde el rol refugio (RF-12).", "sections": [
+      {"name": "Mascotas del refugio", "cases": [
+        ["CP-026", "Registrar mascota", "Refugio con sesión", "1. «Mis mascotas» > Agregar\n2. Datos válidos y una foto\n3. Guardar", "Mascota guardada y visible en el catálogo", "Manual", "RF-12", 4],
+        ["CP-027", "Registrar mascota sin nombre", "Formulario de mascota", "1. Dejar el nombre vacío\n2. Guardar", "Mensaje «El nombre es obligatorio»; no se guarda", "Manual", "RF-12", 2],
+        ["CP-028", "Límite de fotos", "Mascota con 5 fotos", "1. Intentar agregar una sexta foto", "El botón «Agregar» desaparece al llegar a 5", "Manual", "RF-12", 2]
+      ]}
+    ]},
+    {"name": "S6 - Seguridad y permisos", "description": "Rutas por rol y protección del rol en la base (RF-03, RNF-01).", "sections": [
+      {"name": "Permisos por rol", "cases": [
+        ["CP-029", "Adoptante en rutas de refugio o admin", "Adoptante con sesión", "1. Escribir /admin en la barra\n2. Escribir /manage-pets", "Redirige a /home; no ve esas opciones en el menú", "Parcial", "RF-03", 4],
+        ["CP-030", "Cambiar el propio rol saltando la app", "Usuario normal autenticado", "1. Ejecutar UPDATE profiles SET role = 'admin'", "El trigger guard_profile_role lo bloquea", "Manual", "RNF-01", 4]
+      ]}
+    ]}
+  ]
+}
