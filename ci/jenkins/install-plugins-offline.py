@@ -1,23 +1,4 @@
-"""Instala plugins de Jenkins directamente en JENKINS_HOME, sin pasar por la UI.
 
-Pensado para reparar una instalacion de plugins que quedo a medias (el asistente
-de Jenkins deja archivos `*.jpi.tmp` de 0 bytes cuando la descarga falla, y los
-plugins que dependian de ellos no cargan).
-
-Lee el catalogo cacheado en `updates/default.json`, calcula el cierre de
-dependencias no opcionales de los plugins objetivo, y descarga solo los `.jpi`
-que falten o que no alcancen la version minima exigida. Verifica el sha256 de
-cada descarga, para no repetir el fallo de los archivos truncados.
-
-Uso:
-    python install-plugins-offline.py               # informa, no descarga
-    python install-plugins-offline.py --apply       # instala
-
-Despues de instalar hay que reiniciar Jenkins para que los plugins se activen.
-Si algun archivo pertenece a SYSTEM (porque lo escribio el servicio), la
-escritura falla con "Access is denied": en ese caso ejecuta el script desde una
-consola como administrador.
-"""
 import base64
 import hashlib
 import io
@@ -34,10 +15,10 @@ CATALOG = os.path.join(JENKINS_HOME, 'updates', 'default.json')
 
 # Plugins que necesita el pipeline de Adopet.
 TARGETS = [
-    'pipeline-stage-step',   # dependencia de Pipeline: Declarative
-    'workflow-aggregator',   # suite completa de Pipeline
-    'git',                   # checkout del repositorio
-    'pipeline-graph-view',   # vista grafica de etapas
+    'pipeline-stage-step',   
+    'workflow-aggregator',   
+    'git',                   
+    'pipeline-graph-view',   
 ]
 
 APPLY = '--apply' in sys.argv
@@ -59,13 +40,7 @@ def _version_from_lines(lines):
 
 
 def read_installed():
-    """Version de cada plugin presente en JENKINS_HOME/plugins.
 
-    Mira tanto los directorios ya explotados (plugins/<nombre>/META-INF) como
-    los archivos `.jpi` sueltos, porque un plugin recien copiado todavia no
-    esta explotado: Jenkins lo hace al arrancar. Asi el script es idempotente
-    y no vuelve a descargar lo que ya dejo instalado.
-    """
     installed = {}
 
     for entry in os.listdir(PLUGINS_DIR):
@@ -80,8 +55,7 @@ def read_installed():
         except (zipfile.BadZipFile, KeyError, OSError):
             continue
 
-    # Nos quedamos con la version mas alta entre el .jpi y el directorio
-    # explotado: el .jpi es lo que Jenkins cargara tras el reinicio.
+
     for name in os.listdir(PLUGINS_DIR):
         manifest = os.path.join(PLUGINS_DIR, name, 'META-INF', 'MANIFEST.MF')
         if os.path.isdir(os.path.join(PLUGINS_DIR, name)) and os.path.exists(manifest):
@@ -121,8 +95,7 @@ def resolve(catalog):
 
     for target in TARGETS:
         entry = catalog.get(target)
-        # Para los objetivos pedimos la version del catalogo; para las
-        # dependencias, solo el minimo que declara quien las necesita.
+        
         visit(target, entry['version'] if entry else '0')
 
     return required, unknown

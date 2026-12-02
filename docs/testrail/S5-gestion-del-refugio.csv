@@ -1,0 +1,7 @@
+﻿Section,ID,Title,Preconditions,Steps,Expected Result,Type,Priority,References,Automation
+Mascotas del refugio,CP-026,CP-026 Registrar mascota,Refugio con sesión,"1. «Mis mascotas» > Agregar
+2. Datos válidos y una foto
+3. Guardar",Mascota guardada y visible en el catálogo,Functional,Critical,RF-12,Manual
+Mascotas del refugio,CP-027,CP-027 Registrar mascota sin nombre,Formulario de mascota,"1. Dejar el nombre vacío
+2. Guardar",Mensaje «El nombre es obligatorio»; no se guarda,Functional,Medium,RF-12,Manual
+Mascotas del refugio,CP-028,CP-028 Límite de fotos,Mascota con 5 fotos,1. Intentar agregar una sexta foto,El botón «Agregar» desaparece al llegar a 5,Functional,Medium,RF-12,Manual

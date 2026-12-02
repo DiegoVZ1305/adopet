@@ -1,0 +1,10 @@
+﻿Section,ID,Title,Preconditions,Steps,Expected Result,Type,Priority,References,Automation
+Solicitudes de adopción,CP-018,CP-018 Solicitar adopción,Adoptante con sesión,"1. Abrir una mascota disponible
+2. Pulsar «Solicitar adopción»",Solicitud guardada como «Pendiente» y visible para el refugio,Functional,Critical,RF-07,Parcial
+Solicitudes de adopción,CP-019,CP-019 Solicitud duplicada,Ya hay una solicitud pendiente,1. Solicitar otra vez la misma mascota,Mensaje «Ya tienes una solicitud pendiente para esta mascota.»,Functional,Critical,"RF-07, RNF-02",Manual
+Solicitudes de adopción,CP-020,CP-020 Aprobar solicitud,Solicitud pendiente,"1. Como refugio abrir Solicitudes
+2. Aprobar",Pasa a «Aprobada»; la mascota queda adoptada y sale del catálogo,Functional,Critical,RF-08,Parcial
+Solicitudes de adopción,CP-021,CP-021 Rechazar solicitud,Solicitud pendiente,1. Como refugio rechazar la solicitud,Pasa a «Rechazada» y el adoptante lo ve en «Mis adopciones»,Functional,High,RF-08,Parcial
+Visitas y chat,CP-022,CP-022 Agendar una visita,Adoptante con sesión,"1. Elegir fecha y hora futuras
+2. Confirmar",Visita «Pendiente»; el refugio puede confirmarla o rechazarla,Functional,High,RF-09,Parcial
+Visitas y chat,CP-023,CP-023 Conversar con un refugio,Adoptante y refugio con sesión,1. Enviar un mensaje desde el adoptante,El refugio lo recibe al instante; un solo chat por pareja,Functional,High,"RF-10, RNF-02",Manual

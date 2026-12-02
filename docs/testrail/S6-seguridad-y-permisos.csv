@@ -1,0 +1,4 @@
+﻿Section,ID,Title,Preconditions,Steps,Expected Result,Type,Priority,References,Automation
+Permisos por rol,CP-029,CP-029 Adoptante en rutas de refugio o admin,Adoptante con sesión,"1. Escribir /admin en la barra
+2. Escribir /manage-pets",Redirige a /home; no ve esas opciones en el menú,Security,Critical,RF-03,Parcial
+Permisos por rol,CP-030,CP-030 Cambiar el propio rol saltando la app,Usuario normal autenticado,1. Ejecutar UPDATE profiles SET role = 'admin',El trigger guard_profile_role lo bloquea,Security,Critical,RNF-01,Manual

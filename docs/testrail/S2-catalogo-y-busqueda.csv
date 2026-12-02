@@ -1,0 +1,11 @@
+﻿Section,ID,Title,Preconditions,Steps,Expected Result,Type,Priority,References,Automation
+Catálogo,CP-012,CP-012 Ver mascotas disponibles,30 mascotas de mascotas_de_prueba.sql (3 adoptadas),"1. Iniciar sesión como adoptante
+2. Abrir «Mascotas»",Se listan las 27 disponibles; las 3 adoptadas no aparecen,Functional,High,RF-04,Manual
+Catálogo,CP-013,CP-013 Ficha pública por QR,Sin sesión,1. Escanear el QR de una mascota o abrir /p/<id>,Muestra la mascota sin pedir inicio de sesión,Functional,High,RF-13,Manual
+Búsqueda y filtrado,CP-014,"CP-014 Filtrar por especie, sexo y edad",Catálogo cargado,"1. Elegir Perro
+2. Elegir Hembra
+3. Elegir tramo Joven",Solo perras de 13 a 36 meses; insignia con 3 filtros,Automated,High,RF-04,Automatizada (BDD)
+Búsqueda y filtrado,CP-015,CP-015 Quitar un filtro,Filtro con especie y sexo,1. Quitar la especie,Se conserva el sexo; insignia con 1 filtro,Automated,Medium,RF-04,Automatizada (BDD)
+Búsqueda y filtrado,CP-016,CP-016 Buscar por descripción con IA,GEMINI_API_KEY configurada,"1. Abrir búsqueda con IA
+2. Escribir «Un perro tranquilo para departamento»",Lista ordenada por afinidad con la explicación de cada mascota,Functional,High,RF-05,Manual
+Búsqueda y filtrado,CP-017,CP-017 Buscar sin IA,Sin GEMINI_API_KEY,1. Escribir la misma frase,"Coincidencia local, aviso de que no se usó IA, no aparecen gatos",Automated,High,"RF-05, RNF-03",Automatizada (BDD)
